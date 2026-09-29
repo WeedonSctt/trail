@@ -146,7 +146,11 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &AppState) {
         return;
     }
 
-    // ── Center section: the filter query ──────────────────────────────────────
+    // ── Center section: the filter query, or the plugin segment ───────────────
+    //
+    // The two never compete: the query only exists in Search Mode, and the
+    // plugin segment is standing information that can wait while the user
+    // types one.
     if let Mode::Search { query, .. } = &state.mode {
         let center = Paragraph::new(Line::from(Span::styled(format!("/{query}"), styles.search)));
         frame.render_widget(center, sections[1]);
@@ -230,12 +234,13 @@ fn message(state: &AppState, styles: &theme::ThemeStyles) -> Option<(String, Sty
 }
 
 /// Standing information for the centre section outside Search Mode: how many
-/// entries are marked, and transfers still running, as
-/// `3 marked · copying 3/10`.
+/// entries are marked, transfers still running, and the plugin segment, as
+/// `3 marked · copying 3/10 · main +2`.
 ///
-/// The centre is otherwise empty there, and both are things that have to stay
-/// visible while the user is somewhere else — marked files are usually out of
-/// sight, in another directory.
+/// The centre is otherwise empty there, and all of these have to stay visible
+/// while the user is somewhere else — marked files are usually out of sight, in
+/// another directory. The plugin segment comes last, so it is the part the
+/// elision cuts when the row is short: Trail's own state wins over a plugin's.
 fn activity(state: &AppState, width: usize) -> Option<String> {
     const SEPARATOR: &str = " · ";
     let marked = (!state.marks.is_empty()).then(|| format!("{} marked", state.marks.len()));
@@ -258,6 +263,9 @@ fn activity(state: &AppState, width: usize) -> Option<String> {
                 .iter()
                 .map(|t| crate::actions::progress::describe(t.kind, &t.progress, each)),
         );
+    }
+    if let Some(text) = &state.plugin_status {
+        parts.push(crate::preview::provider::sanitize(text));
     }
     (!parts.is_empty()).then(|| parts.join(SEPARATOR))
 }

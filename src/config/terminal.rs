@@ -4,12 +4,12 @@
 //! Kept beside `schema.rs` rather than in it — the section's validation is
 //! its own, and `schema.rs` was already past the size a file should be.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use super::schema::{invalid_value, SetConfigError};
 
 /// Terminal panel settings — see `docs/terminal_panel.md`.
-#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct TerminalConfig {
     /// Name of the profile a new shell uses. Blank means the first profile, or
@@ -84,7 +84,7 @@ impl TerminalConfig {
 }
 
 /// One `[[terminal.profile]]`: a name and the program it runs.
-#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct TerminalProfile {
     /// Shown on the panel's tab, and what `:term new <name>` takes.
