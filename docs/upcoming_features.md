@@ -336,6 +336,14 @@ you reverse direction.
 
 ### 2.14 A plugin can observe and nothing else
 
+> **Built on the `feat/plugin-api` branch (2026-09-29), not yet merged.** Both open
+> questions below were decided: plugins *may* touch the filesystem, because Lua's `io` and
+> `os` already let them and an `allow_fs` gate would restrict only the polite path; and
+> hooks stay on the UI thread under a time budget (`[plugins] budget_ms`), with
+> `trail.spawn` and declarative previewers as the way off it. The design grew past this
+> entry — key bindings, background jobs, previewers, a status segment — and is recorded in
+> full in [`plugin_api_plan.md`](plugin_api_plan.md). What follows is the original triage.
+
 > "for minor release, expand the trail API for plugins"
 
 The current surface is four functions — `trail.on_select(fn)`, `trail.on_enter_dir(fn)`,
