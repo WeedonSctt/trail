@@ -10,7 +10,7 @@
 ## guidelines.
 ##
 ## NOTE ON SHA256 DIGESTS:
-##   The sha256 values below are the v1.15.0 digests, from its checksums.txt.
+##   The sha256 values below are the v1.15.1 digests, from its checksums.txt.
 ##   On every version bump they must be refreshed alongside `version` — read
 ##   the new values from that release's checksums.txt, or run `shasum -a 256`
 ##   (macOS) / `sha256sum` (Linux) against each downloaded archive.
@@ -35,12 +35,12 @@ class Trail < Formula
   on_macos do
     on_arm do
       url "https://github.com/WeedonSctt/trail/releases/download/v#{version}/trail-v#{version}-aarch64-apple-darwin.tar.gz"
-      sha256 "9f3e10e3e2c1af21ab768d599bebc46408a8bc594b05ee1ddcb29b603f3415d6"
+      sha256 "196a2224d5ed458121bd38c3563bec00b2ae1a69a1aa087388f550402315e516"
     end
 
     on_intel do
       url "https://github.com/WeedonSctt/trail/releases/download/v#{version}/trail-v#{version}-x86_64-apple-darwin.tar.gz"
-      sha256 "38e06ef608b0abf16ac18996f83ff125f0b92b8e909395588bdff12973cc1964"
+      sha256 "fcf88f18b1ebbe51e4b08795fc3934e68ddcadabdbdbc73b32a364dc47200249"
     end
   end
 
