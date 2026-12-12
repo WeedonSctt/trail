@@ -7,8 +7,13 @@
 //!
 //! Logging never blocks the thread that logs: lines go to the writer thread over
 //! a bounded queue, and a line that finds the queue full is dropped.
+//!
+//! The file lives in the user's own state directory (`paths::log_dir`), which
+//! nothing empties, so it is started afresh at launch once it passes
+//! [`MAX_BYTES`]. On Unix it is created readable by its owner only, since it
+//! names the folders and files the user worked with.
 
-use std::fs::OpenOptions;
+use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::Path;
 use std::sync::mpsc::{self, SyncSender};
@@ -19,6 +24,9 @@ use tracing_subscriber::fmt::MakeWriter;
 /// Lines queued for the writer thread before new ones are dropped.
 pub const QUEUE_LINES: usize = 8192;
 
+/// Size past which the log is emptied when Trail starts, rather than appended to.
+pub const MAX_BYTES: u64 = 1024 * 1024;
+
 /// Where log lines go: a handle to the writer thread, given to
 /// `tracing_subscriber::fmt().with_writer`.
 #[derive(Clone, Debug)]
@@ -27,17 +35,25 @@ pub struct LogSink {
 }
 
 impl LogSink {
-    /// Opens `path` for appending, creating it if needed, and starts the thread
-    /// that writes to it.
+    /// Opens `path` for appending, creating it and its directory if needed, and
+    /// starts the thread that writes to it. A file already larger than
+    /// [`MAX_BYTES`] is emptied first.
     ///
     /// The thread lives for the rest of the process; it stops early only if a
     /// write to the file fails, after which lines are dropped.
     ///
     /// # Errors
     ///
-    /// Returns the error if the file cannot be opened or the OS refuses the thread.
+    /// Returns the error if the directory or file cannot be created or opened,
+    /// or the OS refuses the thread.
     pub fn spawn(path: &Path) -> io::Result<Self> {
-        let mut file = OpenOptions::new().create(true).append(true).open(path)?;
+        if let Some(dir) = path.parent() {
+            fs::create_dir_all(dir)?;
+        }
+        if fs::metadata(path).is_ok_and(|meta| meta.len() > MAX_BYTES) {
+            File::create(path)?;
+        }
+        let mut file = owner_only(OpenOptions::new().create(true).append(true)).open(path)?;
         let (tx, rx) = mpsc::sync_channel::<Vec<u8>>(QUEUE_LINES);
         thread::Builder::new()
             .name("trail-log".into())
@@ -50,6 +66,21 @@ impl LogSink {
             })?;
         Ok(Self { tx })
     }
+}
+
+/// Asks for a new file to be readable and writable by its owner only (Unix).
+/// A file that already exists keeps its mode.
+#[cfg(unix)]
+fn owner_only(options: &mut OpenOptions) -> &mut OpenOptions {
+    use std::os::unix::fs::OpenOptionsExt;
+    options.mode(0o600)
+}
+
+/// Windows: the file sits in the user's own profile, whose ACL already keeps
+/// other accounts out.
+#[cfg(not(unix))]
+fn owner_only(options: &mut OpenOptions) -> &mut OpenOptions {
+    options
 }
 
 /// The writer for one log event; queues what it is given and returns at once.
@@ -121,6 +152,59 @@ mod tests {
             thread::sleep(Duration::from_millis(10));
         }
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "earlier\nlater\n");
+    }
+
+    /// Waits up to five seconds for the writer thread to put `needle` in the file.
+    fn read_once_written(path: &Path, needle: &str) -> String {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            let text = std::fs::read_to_string(path).unwrap_or_default();
+            if text.contains(needle) || Instant::now() >= deadline {
+                return text;
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    #[test]
+    fn creates_the_log_directory() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("state").join("trail").join("trail.log");
+        let sink = LogSink::spawn(&path).unwrap();
+        sink.make_writer().write_all(b"hello\n").unwrap();
+        assert_eq!(read_once_written(&path, "hello"), "hello\n");
+    }
+
+    #[test]
+    fn a_log_past_the_limit_starts_afresh() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("trail.log");
+        std::fs::write(&path, vec![b'x'; MAX_BYTES as usize + 1]).unwrap();
+        let sink = LogSink::spawn(&path).unwrap();
+        sink.make_writer().write_all(b"fresh\n").unwrap();
+        assert_eq!(read_once_written(&path, "fresh"), "fresh\n");
+    }
+
+    #[test]
+    fn a_log_at_the_limit_is_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("trail.log");
+        std::fs::write(&path, vec![b'x'; MAX_BYTES as usize]).unwrap();
+        let sink = LogSink::spawn(&path).unwrap();
+        sink.make_writer().write_all(b"more\n").unwrap();
+        let text = read_once_written(&path, "more");
+        assert_eq!(text.len() as u64, MAX_BYTES + 5);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_new_log_is_readable_by_its_owner_only() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("trail.log");
+        LogSink::spawn(&path).unwrap();
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
     }
 
     #[test]

@@ -90,15 +90,13 @@ async fn run() -> Result<()> {
     }));
 
     // Set up structured logging to a file (never stdout/stderr — we own the
-    // alternate screen). Log files go to the system's tmp directory; Phase 9
-    // can route them to a proper log dir.
+    // alternate screen), in the user's own state directory: see `paths::log_dir`
+    // for why not the shared temp directory.
     //
     // Failures here are non-fatal: the app works fine without logs, including
     // when the OS refuses the log writer's thread.
-    let log_sink = std::env::temp_dir()
-        .canonicalize()
-        .and_then(|log_dir| logging::LogSink::spawn(&log_dir.join(paths::LOG_FILE)));
-    if let Ok(sink) = log_sink {
+    let log_sink = paths::log_file().and_then(|path| logging::LogSink::spawn(&path).ok());
+    if let Some(sink) = log_sink {
         let _ = tracing_subscriber::fmt()
             .with_writer(sink)
             .with_env_filter(

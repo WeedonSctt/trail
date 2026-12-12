@@ -29,6 +29,23 @@ the commits said rather than what the users saw.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Several accounts on one Linux machine can each use Trail.** Every account wrote its log to
+  the same `/tmp/trail.log`, so only the first to run Trail after a boot could open it. Up to
+  v1.14.1 the others crashed at once (`initializing rolling file appender failed ... Permission
+  denied`); v1.15.0 started but kept no log for them. That file, which names the folders you
+  worked in, was also readable by every other account. The log is now your own:
+  `~/.local/state/trail/trail.log` on Linux, `~/Library/Caches/trail/trail.log` on macOS,
+  `%LOCALAPPDATA%\trail\cache\trail.log` on Windows. On Linux and macOS only you can read it.
+  It is emptied when Trail starts once it passes 1 MB, and `trail --paths` shows where it is.
+  The old `/tmp/trail.log` is left alone; it goes at the next reboot.
+
+### Added
+
+- **Documentation: calling Trail by another name**, such as `tt`, without editing the shell
+  wrapper, which an upgrade overwrites: add `alias tt=trail` after the line that sources it.
+
 ## [1.15.0] - 2026-11-24
 
 ### Fixed

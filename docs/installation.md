@@ -234,6 +234,24 @@ Reload:
 . $PROFILE
 ```
 
+### Using another name than `trail`
+
+Do not edit the wrapper to rename its function: reinstalling or upgrading overwrites the
+file and the function is `trail` again. A shell that was already open keeps the old
+function until it exits, so the rename seems to survive the upgrade, and then is gone in
+the next login. Add an alias after the line that sources the wrapper instead; it lasts
+through upgrades and keeps cd-on-exit, because it calls the wrapper:
+
+```bash
+alias tt=trail     # Bash and Zsh, in ~/.bashrc or ~/.zshrc
+```
+
+```pwsh
+Set-Alias tt trail   # PowerShell, in $PROFILE
+```
+
+Fish: `alias tt trail` followed by `funcsave tt`.
+
 ---
 
 ## Verifying the Installation
@@ -272,7 +290,7 @@ uninstall instructions below refer to.
 |---|---|---|---|
 | Config, plugins | `~/.config/trail/` | `~/Library/Application Support/trail/` | `%APPDATA%\trail\config\` |
 | Bookmarks, recent dirs, remembered `--config` | `~/.local/share/trail/` | `~/Library/Application Support/trail/` | `%APPDATA%\trail\data\` |
-| Log | `$TMPDIR/trail.log` | `$TMPDIR/trail.log` | `%TEMP%\trail.log` |
+| Log (yours only; emptied at launch once past 1 MB) | `~/.local/state/trail/trail.log` | `~/Library/Caches/trail/trail.log` | `%LOCALAPPDATA%\trail\cache\trail.log` |
 
 ---
 

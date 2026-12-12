@@ -26,11 +26,10 @@ pub const BOOKMARKS_FILE: &str = "bookmarks.toml";
 /// Recent-directory store, inside [`data_dir`].
 pub const RECENT_DIRS_FILE: &str = "recent_dirs.toml";
 
-/// Log file, written into the system temp directory.
+/// Log file, inside [`log_dir`].
 ///
 /// Trail owns the alternate screen, so log output can never go to stdout; it
-/// goes here instead. Temp is deliberate — the log is a debugging aid, not
-/// state worth preserving, and the OS reclaims it.
+/// goes here instead.
 pub const LOG_FILE: &str = "trail.log";
 
 /// The platform's project directories for Trail, if the OS reports a home.
@@ -73,15 +72,24 @@ pub fn state_file() -> PathBuf {
     data_dir().join(crate::config::last_used::STATE_FILE_NAME)
 }
 
-/// Path to the log file, or `None` if the temp directory cannot be resolved.
+/// Directory holding the log file: `~/.local/state/trail` on Linux, the
+/// per-user cache directory elsewhere. `None` when the platform will not name
+/// a home directory, in which case logging is off.
 ///
-/// Mirrors the resolution in `main`, including the `canonicalize` step, so the
-/// reported path is the one actually written to.
+/// Always the user's own. The log used to go to the system temp directory,
+/// which on Linux is one `/tmp` for every account: the first user to run Trail
+/// after a boot owned `/tmp/trail.log`, every other user was refused it (Trail
+/// up to v1.14.1 crashed on that), and the owner's log, which names the
+/// folders they worked in, was readable by all.
+pub fn log_dir() -> Option<PathBuf> {
+    project_dirs().map(|dirs| dirs.state_dir().unwrap_or(dirs.cache_dir()).to_path_buf())
+}
+
+/// Path to the log file, or `None` if [`log_dir`] is.
+///
+/// `main` writes to exactly this path, so `--paths` reports the real one.
 pub fn log_file() -> Option<PathBuf> {
-    std::env::temp_dir()
-        .canonicalize()
-        .ok()
-        .map(|dir| dir.join(LOG_FILE))
+    log_dir().map(|dir| dir.join(LOG_FILE))
 }
 
 /// Path to the running executable, or `None` if the OS will not report it.
@@ -184,7 +192,7 @@ pub fn report() -> String {
     lines.push("Log".to_owned());
     match log_file() {
         Some(path) => lines.push(entry(&path)),
-        None => lines.push("  (temp directory unavailable; logging is off)".to_owned()),
+        None => lines.push("  (no home directory; logging is off)".to_owned()),
     }
     lines.push(String::new());
 
@@ -241,6 +249,20 @@ mod tests {
         assert!(bookmarks_file().ends_with(BOOKMARKS_FILE));
         assert!(recent_dirs_file().ends_with(RECENT_DIRS_FILE));
         assert!(state_file().ends_with(crate::config::last_used::STATE_FILE_NAME));
+    }
+
+    #[test]
+    fn the_log_is_the_users_own_not_the_shared_temp_directory() {
+        // On Linux the temp directory is one /tmp for every account; a log
+        // there belongs to whoever ran Trail first and locks everyone else out.
+        let Some(log) = log_file() else { return };
+        assert!(log.ends_with(LOG_FILE));
+        assert!(log.starts_with(log_dir().unwrap()));
+        assert!(
+            !log.starts_with(std::env::temp_dir()),
+            "{} is in the shared temp directory",
+            log.display()
+        );
     }
 
     #[test]

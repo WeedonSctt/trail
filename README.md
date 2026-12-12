@@ -215,6 +215,10 @@ cp /path/to/trail/shell/trail.fish ~/.config/fish/functions/trail.fish
 
 Reload your shell afterwards (`source ~/.bashrc`, `. $PROFILE`, and so on).
 
+To call it something else, add an alias after that line (`alias tt=trail`) rather than editing
+the wrapper, which an upgrade overwrites. See
+[docs/installation.md](docs/installation.md#using-another-name-than-trail).
+
 ### How it works
 
 The wrapper creates a temporary file and passes it to the binary via `--cwd-file`.
