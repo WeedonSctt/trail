@@ -29,6 +29,8 @@ the commits said rather than what the users saw.
 
 ## [Unreleased]
 
+## [1.15.1] - 2026-12-12
+
 ### Fixed
 
 - **Several accounts on one Linux machine can each use Trail.** Every account wrote its log to
@@ -385,7 +387,8 @@ the commits said rather than what the users saw.
   itself, and gives up its room to the directory name on a panel too narrow for
   both.
 
-[Unreleased]: https://github.com/WeedonSctt/trail/compare/v1.15.0...HEAD
+[Unreleased]: https://github.com/WeedonSctt/trail/compare/v1.15.1...HEAD
+[1.15.1]: https://github.com/WeedonSctt/trail/compare/v1.15.0...v1.15.1
 [1.15.0]: https://github.com/WeedonSctt/trail/compare/v1.14.1...v1.15.0
 [1.14.1]: https://github.com/WeedonSctt/trail/compare/v1.14.0...v1.14.1
 [1.14.0]: https://github.com/WeedonSctt/trail/compare/v1.13.0...v1.14.0
