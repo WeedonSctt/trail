@@ -1,10 +1,14 @@
 # Trail — Plugin API Plan
 
-The design for widening the Lua plugin surface from "observe and log" to "read the
-session, change it, and extend it". The earlier version of this document (at v1.8.3)
-settled the core mechanism — plugins *request* `Action`s rather than mutate state — and
-left two questions open. This version answers both, adds five capabilities the first
-draft did not cover, and is what the `feat/plugins` branch implements.
+The design of Trail's Lua plugin API: what a plugin can read, what it can ask for, what it
+is told about, and the rules that keep it from getting in the user's way.
+
+It has two layers. The **first layer** is built on the `feat/plugins` branch. It was designed
+against v1.9.1 and replayed onto v1.15.1 with only the changes needed to compile, so it knows
+nothing about marks, background transfers, command results, the terminal panel or anything
+else Trail gained in between. The **second layer**, designed here on 2026-12-15 and not built
+yet, brings the API up to v1.15.1. Anything marked **planned** belongs to it; everything else
+exists on the branch. §10 gives the build order.
 
 User-facing reference: [`plugin_guide.md`](plugin_guide.md). Triage entry:
 [`upcoming_features.md`](upcoming_features.md) §2.14.
@@ -18,6 +22,24 @@ Four functions: `trail.on_select(fn)`, `trail.on_enter_dir(fn)`,
 and returned nothing; an action's return value was discarded; errors went to a `debug`
 log line below the default filter. A plugin could be told where the user went and do
 nothing about it.
+
+### What v1.10 to v1.15 added, and where each lands
+
+| Trail feature | Since | In the API |
+|---|---|---|
+| Terminal panel | 1.10.0 | §4.13 |
+| Marks, visual mode | 1.11.0 | §4.9 |
+| Background `:cp` / `:mv`, progress bar | 1.11.0, 1.15.0 | §4.10, and §4.7 for a plugin's own jobs |
+| `@` repeats the last operation | 1.11.0 | §4.5 |
+| `U` returns from a jump | 1.11.0 | §4.12 |
+| Bookmarks as destinations | 1.11.0 | §4.12 |
+| `:config write` | 1.11.0 | §4.15 |
+| Half-typed keys shown in the status bar | 1.11.0 | works already: a plugin's prefix is shown like Trail's |
+| Truncation and empty-file notes, non-UTF-8 text | 1.11.3 | §4.6 |
+| Window title | 1.12.0 | §4.16 |
+| Result block, `r`, run report | 1.13.0 | §4.11 |
+| Tab panel | 1.14.0 | §4.14 |
+| Exit summary | 1.15.0 | §4.16 |
 
 ---
 
@@ -39,6 +61,10 @@ Every decision below follows from these, so they come first.
 4. **Additive only.** Every existing plugin keeps working unchanged. Hooks gain a second
    argument rather than changing the first.
 5. **Honest about trust.** See §6.1.
+6. **A plugin names what it acts on** (planned). "The selection" can change between a plugin
+   asking and Trail acting. Every function that changes files takes paths.
+7. **The user's hands come first** (planned). Nothing a plugin asks for may change the
+   meaning of the key the user is about to press. See §3.5.
 
 ---
 
@@ -91,6 +117,66 @@ or `io.popen(...)` blocks inside one instruction. That is documented rather than
 prevented, and it is why `trail.spawn` exists: the non-blocking way is also the easier
 one.
 
+### 3.4 Every request knows who asked (planned)
+
+The queue holds bare `PluginRequest`s today, so by the time one is applied nobody knows which
+plugin queued it. It becomes a queue of `{ plugin, cause, request }`, where `cause` is:
+
+| Cause | Meaning |
+|---|---|
+| `Action` | the user pressed a plugin's key or typed `:plugin name` |
+| `Event` | a hook fired |
+| `Callback` | a job, transfer or command the plugin started has finished |
+| `Load` | the file's top level, at startup |
+
+Three things need it: errors can name the plugin, `set_status` and the other one-per-plugin
+slots can be kept apart (§7), and the functions that take the keyboard can insist on
+`Action`. A request made while applying another request inherits its cause, so a hook cannot
+launder itself into an action through `trail.command("plugin x")`.
+
+### 3.5 Requests wait while the user is in the middle of something (planned)
+
+A job callback can arrive at any moment, and the branch applies its requests at once. That is
+dangerous. `dd` puts up `Recycle 'a.txt'? [y/Enter=yes]`, and the confirm deletes **whatever
+is selected or marked when `y` arrives**. A callback that calls `trail.select("b.txt")` in
+between makes `y` delete `b.txt`. The same applies to `:rename new-name`, half typed.
+
+So the host applies requests that change the view, the marks, the settings or files only when
+Trail is **settled**: in Navigation Mode, with no delete prompt and no terminal panel question
+on screen. Otherwise they are **held**, in order, and applied when Trail next settles.
+
+- **Never held:** `notify`, `error`, `set_status`, `log`, `spawn`, `cancel`, `progress`,
+  `set_title`, `set_summary`, and `term_send` to a shell the plugin opened. None changes
+  what a key will do.
+- **Dropped instead of applied late:** a held request that means "here" (`select`, `move`,
+  `go_parent`, `back`, `forward`, `command`, `close_tab` without a number) if the directory or
+  the selected entry changed while it waited. The log says so.
+- **Bounded:** 64 held requests; past that the newest are refused with an error.
+
+An action bound in visual mode is not an exception: Trail leaves visual mode before applying
+what the action asked for (§4.9).
+
+### 3.6 Commands take turns (planned)
+
+`trail.run` writes to `AppState::pending_external`, which holds one command. Two `run` calls
+in one hook lose the first without a word. Plugin runs go into a first-in, first-out queue
+instead, and the event loop runs one, delivers its result (§4.11), settles, then takes the
+next. A command can ask for another from its own callback, so a chain is cut at **four
+commands per user input**, with an error, for the same reason as the four rounds in §3.2.
+
+### 3.7 How new events reach plugins (planned)
+
+Two ways, both inside `plugin::host::settle`, so a hook never runs in the middle of another
+piece of Trail's work:
+
+- **State that can be compared** (directory, selection, marks, tabs, terminal panel): `settle`
+  compares it with what plugins were last told, as `announce_dir` already does for the
+  directory. One rule covers every way the state can change, including ones added later.
+  `MarkSet` gains a revision counter so the comparison does not copy the set.
+- **Things that happen once** (a command ended, a transfer ended): `actions::report_run` and
+  `transfer::finish` push an event onto a small queue in `AppState`, which `settle` delivers.
+  Nothing is pushed when no plugin listens.
+
 ---
 
 ## 4. The API
@@ -103,8 +189,17 @@ one.
 | `trail.on_enter_dir(fn)` | a directory is entered | `path`, `dir` (the `trail.cwd()` table) |
 | `trail.on_fs_change(fn)` **(new)** | the watcher reports a change in the current directory | `path` |
 | `trail.on(event, fn)` **(new)** | alias: `"select"`, `"enter_dir"`, `"fs_change"` | as above |
+| `trail.on_marks_change(fn)` **planned** | entries are marked or unmarked, however it happened | `{ count, added, removed }`, the last two as path arrays |
+| `trail.on_transfer(fn)` **planned** | a copy or move ends, the user's or a plugin's | the transfer result (§4.10) |
+| `trail.on_run(fn)` **planned** | a `!`, `:git` or labelled `trail.run` command ends | the run result (§4.11) |
+| `trail.on_tab_change(fn)` **planned** | the active tab, or the number of tabs, changes | the `trail.tabs()` table |
+| `trail.on_terminal(fn)` **planned** | the panel opens, closes or changes focus; a shell starts or ends | the `trail.terminal()` table |
+| `trail.on_quit(fn)` **planned** | Trail is closing | `{ cancelled }` (§4.16) |
 
 Hooks run in load order (`[plugins] enabled` order), which is a promise.
+
+Every planned event also has its name in `trail.on`: `"marks_change"`, `"transfer"`, `"run"`,
+`"tab_change"`, `"terminal"`, `"quit"`.
 
 ### 4.2 Reads — inside a hook, action, or job callback
 
@@ -114,11 +209,21 @@ Hooks run in load order (`[plugins] enabled` order), which is a promise.
 | `trail.entries()` | array of entry tables — the visible listing, in display order, respecting hidden files and an active search |
 | `trail.cwd()` | `{ path, entry_count, show_hidden, sort = {by, reverse, dirs_first}, git_branch, git_dirty }` |
 | `trail.config(key)` | the value of any key `:set` accepts (`"editor"` or `"general.editor"`), or `nil` |
-| `trail.tabs()` | `{ count, active }` (1-based) |
-| `trail.mode()` | `"navigation"`, `"search"` or `"command"` |
+| `trail.tabs()` | `{ count, active }` (1-based); **planned:** `list` (§4.14) |
+| `trail.mode()` | `"navigation"`, `"search"`, `"command"`, `"visual"` or `"tabs"` |
 | `trail.version()` | Trail's version — available everywhere, including at load time |
+| `trail.marks()`, `trail.targets()` **planned** | §4.9 |
+| `trail.transfers()` **planned** | §4.10 |
+| `trail.last_run()` **planned** | §4.11 |
+| `trail.bookmarks()`, `trail.resolve(path)`, `trail.history()` **planned** | §4.12 |
+| `trail.terminal()` **planned** | §4.13 |
+| `trail.jobs()` **planned** | §4.7 |
 
-An **entry table** is `{ path, name, kind, hidden, size, modified, git, is_text }`:
+A plugin that wants to run on an older Trail checks for the function itself:
+`if trail.marks then … end`. There is no separate API version number to keep in step.
+
+An **entry table** is `{ path, name, kind, hidden, size, modified, git, is_text }`, plus
+`marked` (boolean, **planned**):
 `kind` is `"file"`, `"dir"` or `"symlink"`; `size` is `nil` for a directory (its byte
 length describes its record, not its contents — the same rule as the details column);
 `modified` is Unix seconds, for `os.date`; `git` is `nil` until the git worker reports;
@@ -142,7 +247,15 @@ length describes its record, not its contents — the same rule as the details c
 | `trail.open_tab(path?)`, `trail.close_tab()` | as `Ctrl-t`, `Ctrl-w` |
 | `trail.run(cmd, opts?)` | suspend Trail and run a command in the terminal, as `!`; `cmd` is a string (through `[general] shell`) or an argv table; `opts.pause` overrides `shell_pause` |
 | `trail.notify(msg)`, `trail.error(msg)` | the status bar and the log |
-| `trail.set_status(text)` **(new)** | a persistent segment in the status bar; `nil` clears it |
+| `trail.set_status(text)` **(new)** | a persistent segment in the status bar; `nil` clears it. **Planned:** one per plugin (§7) |
+| `trail.rename(path, new_name)` **planned** | rename a named entry, which `:rename` cannot: it takes only the selection. Never overwrites. A mark on the entry follows it to the new name |
+
+**Planned:** `trail.command("!cargo test")` works too. "As if typed" ought to include `!`, and
+today it is parsed as a `:` command and refused.
+
+`trail.command("mv docs")` has a trap worth stating in the guide: typed or not, `:mv` and
+`:cp` act on the **marks** when there are any, and on the selection otherwise. A plugin that
+knows which files it means uses `trail.transfer` (§4.10).
 
 ### 4.4 Returning from an action
 
@@ -166,6 +279,16 @@ keymap (defaults included) is consulted first, so `trail.bind("j", …)` never f
 Multi-character bindings join the prefix machinery, so `gv` makes `g` wait for a second
 key exactly as `gg` does. A binding that can never fire is reported at startup.
 
+**Planned:**
+
+- **Visual mode.** `trail.bind("gz", "zip", nil, { modes = { "navigation", "visual" } })`.
+  Navigation only remains the default. See §4.9 for what the action acts on.
+- **`@`.** `trail.register_action("zip", fn, { repeatable = true })` lets `@` repeat the
+  action when it was run from a key. Typed as `:plugin zip` it is repeated already, because
+  `@` repeats any typed command. It is off by default: `@` is for operations on files, and a
+  plugin key that only moves around must not replace the `dd` the user wants to repeat. What
+  a plugin does in a hook never changes what `@` repeats.
+
 ### 4.6 Previewers — `trail.register_previewer{...}` **(new)**
 
 ```lua
@@ -185,6 +308,14 @@ dropped, and invariant 1 and invariant 2 both hold by construction. A command th
 or times out (`timeout_ms`, default 5 000) shows its error in the pane instead.
 
 Plugin previewers are consulted before the built-in ones, in load order.
+
+Output cut at `max_lines` already shows Trail's "stops early" note. **Planned**, so a plugin
+preview follows the other rules built-in previews gained in v1.11.3:
+
+- output is decoded with `preview::text::decode_text`, so a tool that writes Windows-1252 or
+  UTF-16 is readable, where today it is decoded as UTF-8 with replacement characters;
+- a command that succeeds and prints nothing shows `(no output)`. Today it shows
+  `(empty file)`, which is wrong about the file.
 
 The earlier draft deferred Lua previewers because a provider must answer synchronously
 or defer to a worker, and Lua can do neither safely. A declarative previewer sidesteps
@@ -209,9 +340,229 @@ doesn't — the *work* does. `trail.spawn` returns a job id. A result for a sele
 user has already left is the plugin's to check (`trail.selection()` is right there),
 and the shipped examples show how.
 
+#### Long jobs **planned**
+
+```lua
+local id
+id = trail.spawn{
+  cmd = { "rclone", "copy", src, "drive:" },
+  title = "uploading",                      -- shows the job in the status bar
+  on_output = function(lines)               -- stdout, as it arrives
+    local done, total = parse(lines[#lines])
+    trail.progress(id, { done = done, total = total })
+  end,
+  on_exit = function(result) … end,
+}
+```
+
+| Addition | Meaning |
+|---|---|
+| `title` | shows the job beside the transfers: `uploading 42%`. Without it the job is silent, as now |
+| `on_output(lines)` | complete stdout lines in batches, at most ten times a second, the rate transfers use. Lines are dropped, oldest first, if a plugin falls behind, and `on_exit` says how many |
+| `trail.progress(id, { done, total, text })` | moves the job's bar. With no `total` it shows `text` alone |
+| `trail.cancel(id)` | stops a job. `on_exit` is called with `cancelled = true` |
+| `timeout_ms` | stops it after that long. None by default |
+| `stdin` | text to feed it, for tools that read a file list |
+| `wait_on_exit` | see §6.6 |
+| `trail.jobs()` | the calling plugin's running jobs: `{ id, title, elapsed }` |
+
+`result` gains `cancelled`, `timed_out` and `truncated`. Stdout and stderr are each kept up to
+1 MiB. A job is unbounded today, so one chatty command can take all the memory there is.
+
+The bar is the one transfers draw. `progress::describe` takes a `TransferKind` and measures in
+bytes, so it is split: a part that lays out a word, a fraction and details in a given width,
+and the transfer-specific part that fills them in.
+
+Jobs move from `spawn_blocking` to `tokio::process` with `kill_on_drop`, as previewers do.
+That is what makes cancelling, streaming and timeouts possible, and a running job stops
+holding one of the 32 blocking threads that previews, git status and copies share. At most
+eight jobs run at once; the rest queue.
+
 ### 4.8 Utilities
 
 `trail.log(msg)` (now at `info`, attributed), `trail.version()`.
+
+**Planned:** `print` writes to Trail's log. Lua's own goes to stdout, which is the screen
+Trail is drawing on (invariant 7).
+
+### 4.9 Marks and targets **planned**
+
+| Call | Does |
+|---|---|
+| `trail.marks()` | the marked paths, in path order |
+| `trail.mark(paths)`, `trail.unmark(paths)` | `paths` is one path or an array; relative ones resolve against the current directory |
+| `trail.clear_marks()` | unmark everything |
+| `trail.targets()` | **what an operation should act on now** |
+
+`trail.targets()` is the important one. It returns `{ source, paths }` and follows the rule
+`dd` follows: the range in visual mode, else the marks, else the selection. `source` is
+`"visual"`, `"marks"`, `"selection"` or `"none"`. A plugin that uses it behaves like the rest
+of Trail without its author having to know the rule:
+
+```lua
+trail.register_action("zip", function()
+  local t = trail.targets()
+  if t.source == "none" then return false, "nothing to zip" end
+  …
+end, { repeatable = true })
+```
+
+Marks are shared by every tab, so `paths` can name files outside the current directory, and a
+marked file may have been deleted since. `trail.mark` refuses a path that does not exist.
+
+**Visual mode.** An action bound there runs with the range available through `targets()`.
+Trail then returns to Navigation Mode without marking the range, as it does after `dd`.
+
+**The exit summary** warns about marks that were never used. Marks passed to
+`trail.transfer` count as used. For anything else the plugin does with them, such as zipping,
+`trail.marks_used(paths)` says so.
+
+### 4.10 Copies and moves **planned**
+
+```lua
+trail.transfer{
+  kind = "copy",                  -- or "move"
+  from = trail.targets().paths,   -- a path or an array
+  to = "@backup",                 -- an existing folder; @name is a bookmark
+  on_done = function(result) … end,
+}
+```
+
+It runs through `transfer::start`, so it has the background worker, the progress bar, the
+"still copying" line at exit and the refresh that `:cp` has. Like `:cp` it **never
+overwrites**: a taken name is reported as skipped. To choose the new names, pass
+`items = { { from = …, to = … }, … }` with full destination paths instead of `from` and `to`.
+
+| | |
+|---|---|
+| the result | `{ id, kind, source, ok, done = { { from, to } }, skipped, vanished, failed = { { path, reason } } }` |
+| `source` | `"user"`, or the name of the plugin that started it |
+| `trail.transfers()` | those running: `{ id, kind, source, counting, entries_done, entries_total, bytes_done, bytes_total, percent, into }` |
+
+`on_done` answers one transfer; `trail.on_transfer` (§4.1) hears all of them, which is what a
+"tell me when a copy finishes" plugin wants. A plugin's failed transfer is not counted as a
+failed *command* in the exit summary, since the user typed none. `TransferJob` and
+`TransferReport` carry the `source`, rather than the label test `finish` uses for `paste`.
+
+There is no cancel, because Trail has none for its own transfers.
+
+### 4.11 Command results **planned**
+
+`trail.run` takes three more options:
+
+| Option | Effect |
+|---|---|
+| `label` | the run is shown as a command of the user's: a result block with `r` to run it again, and a report in the status bar. Without one it reports only a failure, as now |
+| `cwd` | where to run; the current directory by default |
+| `on_exit` | called with the result once Trail has the screen back |
+
+```lua
+trail.run("cargo test", {
+  label = "cargo test",
+  on_exit = function(r)
+    if not r.ok then trail.set_status("tests failing") end
+  end,
+})
+```
+
+The **run result** is `{ label, program, source, ok, code, reason, elapsed, cwd }`. `reason`
+is set when the command could not start, `code` is `nil` when it was killed, and `elapsed` is
+in seconds. If the user pressed `r`, there is one result, for the last run.
+`trail.last_run()` returns the newest for the session, or `nil`.
+
+`trail.on_run` hears `!`, `:git` and labelled runs, not the editor or the OS file handler. A
+run shows its output on the terminal and Trail never sees it, so there is no `stdout` here. A
+plugin that wants the output uses `trail.spawn`.
+
+### 4.12 Places: bookmarks and jumps **planned**
+
+| Call | Does |
+|---|---|
+| `trail.bookmarks()` | `{ { name, path }, … }`, by name |
+| `trail.add_bookmark(name, path?)` | the current directory by default; `:bookmark` can only do that one |
+| `trail.remove_bookmark(name)` | there is no command for this yet |
+| `trail.resolve(path)` | expands `@name/sub` and makes a relative path absolute; `nil, reason` for an unknown bookmark |
+| `trail.navigate(path, { jump = true })` | records the jump, so `U` returns from it, as after `:jump` |
+| `trail.return_from_jump()` | as `U` |
+| `trail.history()` | `{ can_back, can_forward, jump_from }`, where `jump_from` is where `U` would go |
+
+`navigate` accepts `@name` in every form. `jump` is off by default because a plugin that
+follows the user around from a hook would otherwise bury the jump they want to return from.
+
+The branch's `bookmarks` module is the same store `:bookmark`, `:jump` and `:mv @docs` use.
+Nothing is duplicated; these functions expose it.
+
+### 4.13 Terminal panel **planned**
+
+| Call | Does |
+|---|---|
+| `trail.terminal()` | `{ visible, focused, maximized, active, shells = { { id, n, profile, plugin } } }` |
+| `trail.term_open{ profile, cwd, command, focus }` | starts a shell and returns its id. `command` is typed into it |
+| `trail.term_send(id, text, { enter = true })` | types text into a shell |
+| `trail.term_show()`, `trail.term_hide()` | the panel |
+| `trail.term_close(id)` | closes a shell the plugin opened, asking first as `[terminal] confirm_close` says |
+
+`id` stays with a shell for its life; `n`, the number on its tab, shifts when another closes.
+`plugin` names the plugin that opened it, or is `nil`.
+
+Two rules, both about the keyboard:
+
+- **Focus needs an action.** `focus = true`, and anything else that would move the keyboard
+  into the panel, works only when the user pressed a key for it (§3.4). From a hook or a
+  callback the shell opens without it. `trail.command("term")` follows the same rule; on the
+  branch today a hook can use it to take the keyboard.
+- **Typing into the user's shell needs an action too.** A plugin can write to the shells it
+  opened at any time. For a shell the user opened, the request must come from an action.
+  Trail cannot tell a prompt from a running `vim`, so text sent at the wrong moment is typed
+  into whatever is there. `text` may not contain control characters other than tab and
+  newline.
+
+Not provided: reading what a shell printed, and whether it is busy. The first would hand every
+plugin whatever the user's shell shows. The second reads the process table, tens of
+milliseconds that a hook must not spend on the UI thread.
+
+### 4.14 Tabs **planned**
+
+`trail.tabs()` gains `list = { { n, path, active }, … }`, in the panel's order.
+
+| Call | Does |
+|---|---|
+| `trail.switch_tab(n)` | go to tab `n` |
+| `trail.close_tab(n?)` | close tab `n`, or the active one as now. The last tab stays |
+
+Tabs have no identity beyond their number, and a number shifts when a tab opens or closes.
+A plugin that remembers a tab remembers its path.
+
+### 4.15 Settings **planned**
+
+`trail.set_config(key, value)` is for this session, and has a side effect nobody asked for: it
+goes through `:set`, which records the change for `:config write`. If a plugin sets
+`show_hidden` and the user later runs `:config write` to save their theme, the plugin's
+setting goes into `trail.toml` as well.
+
+- `trail.set_config(key, value)` stops being recorded. It lasts for the session, full stop.
+- `trail.set_config(key, value, { save = true })` writes that one key to the config file at
+  once, through `persist::write_settings`, and leaves the user's own unsaved changes alone. It
+  needs an action (§3.4), and it says what it did: `plugin zip saved navigation.sort_by to …`.
+
+`trail.config("height")` and the other bare `[terminal]` names return `nil` today, because the
+lookup predates that section. `terminal` joins the list.
+
+### 4.16 Leaving a trace: exit summary and window title **planned**
+
+| Call | Does |
+|---|---|
+| `trail.set_summary(text, { warning = false })` | one line per plugin in the exit summary: `backup: 3 files uploaded`. `nil` removes it |
+| `trail.set_title(text)` | adds to the terminal title: `trail src · 2 uploads`. `nil` removes it |
+| `trail.on_quit(fn)` | a last chance to set the line above, or write a file |
+
+- An ordinary summary line shows at `exit_summary = "full"`, a warning at every level but
+  `"off"`, in the same place and colour as Trail's. One line per plugin, cut to the width.
+- The title stays off when `[general] terminal_title` is `"off"`. Control characters are
+  dropped from both, as they are from a directory name.
+- `on_quit` runs once the user's quit has been accepted, under the ordinary budget, with the
+  read functions available. It cannot stop the quit, and of the requests it makes only
+  `set_summary` and `log` are honoured: there is no session left to change.
 
 ---
 
@@ -229,10 +580,16 @@ reaches these:
 | `mode` | A hook that moved the user into Search or Command Mode would change where their next keystroke lands. |
 | `pending_*`, `command_history`, `tab_state` | Input-layer mechanics; reaching them is injecting keystrokes. |
 | `plugin_engine` | Re-entrancy. |
+| `last_repeatable` **planned** | What `@` does belongs to the user. An action can opt in to being repeated (§4.5); nothing can be planted there. |
+| The terminal panel's questions **planned** | As with `pending_delete`: a plugin must not be able to answer one, or put one up that `y` then answers. `term_close` from a hook or callback on a busy shell is refused rather than asked. |
+| A transfer in progress **planned** | Trail has no way to stop its own. |
 
 ---
 
-## 6. The two decisions
+## 6. Decisions
+
+§6.1 and §6.2 were approved on 2026-11-03. §6.3 to §6.7 are proposed here and wait for the
+maintainer.
 
 ### 6.1 May a plugin touch the filesystem? — **Yes, and it always could.**
 
@@ -260,6 +617,38 @@ this takes the second and adds the escape hatch the third was reaching for:
 - **Slow work moves off-thread through `trail.spawn`** and declarative previewers, both
   of which run on the existing worker pool and come back over the existing channel.
 
+### 6.3 May a plugin change things while the user is mid-command? — proposed: **No. It waits.**
+
+§3.5. The alternative is to apply everything at once and let a plugin check `trail.mode()`
+first. Every plugin would have to remember, and the price of forgetting is the wrong file
+deleted.
+
+### 6.4 May a plugin type into the user's shells? — proposed: **Only when the user asks.**
+
+§4.13. Refusing altogether would lose the best use of the panel, "run this file's tests in my
+shell". Allowing it from hooks means text can land in the middle of what the user is typing.
+
+### 6.5 May a plugin save settings? — proposed: **One key at a time, from an action, out loud.**
+
+§4.15. `trail.toml` is the user's file. A plugin could edit it with `io` anyway (§6.1), so
+this is the polite path: it keeps comments and layout, and it reports.
+
+### 6.6 What happens to a plugin's jobs when Trail closes? — proposed: **They are stopped.**
+
+Today a running job holds Trail's process open after the user quits, with nothing on screen to
+say why, until the command ends. A job that never ends means a prompt that never comes back.
+Stopping them is the right default, since most jobs fetch something to show. A job that must
+finish, such as an upload, passes `wait_on_exit = true`; Trail then waits for it and prints a
+line saying so, as it does for a copy. On Windows, stopping a job started through a shell
+string stops the shell and may leave its child running. The argv form does not have that
+problem, and the guide will recommend it.
+
+### 6.7 Is there still no `trail.delete`? — proposed: **Still none.**
+
+Marks make it tempting: "delete the marked files" is one line. But a plugin can already mark
+files, and the user can press `dd`, see the count and confirm. That is better than any prompt
+a plugin could raise.
+
 ---
 
 ## 7. Details that bite, and what was done
@@ -272,6 +661,27 @@ this takes the second and adds the escape hatch the third was reaching for:
 - **Load errors.** Collected at startup and shown in the status bar, not just logged.
 - **Key conflicts.** Reported at startup (§4.5).
 - **`is_text` is usually `nil`.** Documented in the entry-table reference.
+
+### Faults in the branch, to fix first
+
+Found by reading the first layer against v1.15.1. The first
+two depend on decisions proposed above, §6.3 and §6.6.
+
+| # | Fault | Fix |
+|---|---|---|
+| 1 | A callback can change the selection under a delete prompt or a half-typed command | hold requests, §3.5 |
+| 2 | A running `trail.spawn` job keeps Trail's process open after quitting, without a word | §4.7, §6.6 |
+| 3 | Two `trail.run` calls in one hook: the first is lost | queue, §3.6 |
+| 4 | `trail.set_config` is saved by the user's next `:config write` | do not record it, §4.15 |
+| 5 | `set_status` has one slot, so two plugins overwrite each other | one per plugin, joined with ` · ` in load order |
+| 6 | `on_select` fires on every re-preview, so a file changing on disk looks like a new selection | compare the path, §3.7 |
+| 7 | After a command, `on_select` runs but what it asks for waits for the next key press | settle at the end of `run_pending_external` |
+| 8 | A hook can take the keyboard with `trail.command("term")` | focus needs an action, §4.13 |
+| 9 | `trail.version()` reads `CARGO_PKG_VERSION`, so a dev build claims to be the release | use `crate::version::VERSION` |
+| 10 | `print` draws over the screen | send it to the log, §4.8 |
+| 11 | A job's output is kept without limit | 1 MiB per stream, §4.7 |
+| 12 | `trail.config` does not find bare `[terminal]` names | §4.15 |
+| 13 | The guide's list of free keys is from v1.9.1. `p`, `t`, `v` and `U` are taken now | today's free keys: `a b c e f i n r w x z`, the capitals except `G J K R U`, and `g` sequences except `gg` |
 
 ---
 
@@ -286,6 +696,13 @@ this takes the second and adds the escape hatch the third was reaching for:
   about names that only exist after plugins load.
 - **A plugin manager.** `[plugins] enabled` and a `.lua` file remain the whole story.
 - **Other scripting languages.** Lua only; WASM stays deferred in the Decision Log.
+- **Timers.** Nothing in v1.10 to v1.15 needs one, and a plugin that polls is a plugin that
+  costs something while the user is away. `on_fs_change` and jobs cover the known cases.
+- **Panels and prompts drawn by plugins.** Asking the user a question, or showing a list to
+  pick from, would be the largest gap left once this is built. It needs its own design: who has
+  the keyboard, and how a plugin's question is told apart from Trail's.
+- **Reading the preview.** `preview.*` belongs to the generation guard, and what is shown may
+  be a truncated or decoded form. A plugin that wants the file reads the file.
 
 ---
 
@@ -295,3 +712,64 @@ MINOR throughout. Every function is new, hook signatures only gain arguments, an
 new config key (`[plugins] budget_ms`) defaults to a value no existing plugin plausibly
 exceeds. The behaviour change worth a line in the notes: plugin errors that used to be
 silent now reach the status bar.
+
+The second layer is MINOR too. Most of it only adds functions, fields and optional arguments.
+Where it changes behaviour (held requests, `set_config` not being recorded, `on_select` firing
+less often, jobs stopped at exit), it changes what the branch does, which no release has
+shipped. That is the reason to build step 0 below **before** the first release of the API:
+afterwards each would be a change under somebody's plugin.
+
+---
+
+## 10. Build order
+
+Each step leaves the branch working and tested, and the API could be released after any of
+them from step 0 on.
+
+| Step | What | Why here |
+|---|---|---|
+| 0 | §3.4 to §3.6, and the faults in §7 | changes behaviour, so it comes before a release; everything after needs the cause and the holding rule |
+| 1 | Marks, `targets`, visual bindings, `@`, `rename` (§4.5, §4.9) | the most useful step: plugins that work on many files |
+| 2 | Transfers (§4.10), command results (§4.11) | the two one-off events share §3.7's queue |
+| 3 | Long jobs (§4.7) | splits the progress bar, which step 2 has just put in front of plugins |
+| 4 | Bookmarks and jumps, tabs, settings (§4.12, §4.14, §4.15) | small, and independent of each other |
+| 5 | Terminal panel (§4.13) | the most to test by hand |
+| 6 | Exit summary, window title, `on_quit`, previewer rules (§4.6, §4.16) | finishing touches |
+
+`src/plugin/api.rs` is at 497 lines and the ceiling is about 500, so step 0 splits it by area:
+registration, navigation, files, jobs, terminal, session.
+
+Every function gets a test in `tests/integration/plugin_api_tests.rs`, an entry in
+`docs/plugin_guide.md` and a line in `CHANGELOG.md` in the same step. These need a test of
+their own, because getting them wrong costs the user something:
+
+- `trail.select` from a callback while the delete prompt is up, then `y`: the file named in
+  the prompt is the one deleted.
+- A held `trail.command("rename x")` after the selection moved: nothing is renamed.
+- `trail.transfer` onto a taken name: skipped, and the existing file is unchanged.
+- `trail.set_config` followed by the user's `:config write`: the plugin's key is not in the
+  file.
+- `focus = true` from a hook: the keyboard stays where it was.
+- A plugin that calls `trail.run` from its own `on_exit`: stopped after four.
+
+Checked by hand: the terminal panel functions in a real terminal, and quitting with a job
+running.
+
+---
+
+## 11. Example plugins
+
+Each is written with the step that makes it possible, and shows one idea.
+
+| Plugin | Step | Shows |
+|---|---|---|
+| `zip_targets.lua` | 1 | `targets`, a visual mode binding, `@`, a job |
+| `number_files.lua` | 1 | renaming the marked files `001-…`, `002-…` with `trail.rename` |
+| `backup.lua` | 2 | copying the targets to `@backup`, and saying how it went |
+| `test_status.lua` | 2 | `on_run` keeping the last test result in the status bar |
+| `upload.lua` | 3 | a progress bar, cancelling, `wait_on_exit`, a summary line |
+| `project_tabs.lua` | 4 | opening a tab for each of a set of bookmarks |
+| `run_here.lua` | 5 | running the selected script in a panel shell |
+
+`jump_back.lua` stays: `U` returns from a jump, which is not the same as toggling between the
+last two directories.
