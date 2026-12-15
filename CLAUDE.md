@@ -242,11 +242,46 @@ and every commit lands on it.
   maintainer may want to see before it becomes real. Then, before the turn ends, either
   fast-forward `main` onto it and delete the branch, or say plainly that the branch exists
   and why it is still open.
-- **`git merge --ff-only` is the merge you want.** If it refuses, `main` has moved and the
-  branch needs rebasing onto it; do that rather than reaching for a merge commit. The
-  history here is linear and worth keeping that way.
+- **`git merge --ff-only` is how a branch lands on `main`.** Because every open branch
+  already contains `main` (next section), `main` is always an ancestor of it and the
+  fast-forward succeeds. If it refuses, `main` has moved since the branch was last updated:
+  merge `main` into the branch first, as below, then fast-forward. Do not rebase a pushed
+  branch — that needs a force-push. `main` itself never gets a merge commit of its own.
 - **Delete a branch once it is merged.** `git branch -d` refuses unmerged work, which is
   the safety net — if it refuses, find out why before forcing it.
+
+### Every push to `main` updates the open branches
+
+**After every push to `main`, merge `main` into every open branch, and push each branch.**
+A branch is never left behind `main`. This rule exists because `feat/plugin-api` and
+`feat/external-previewers` fell more than 100 commits behind while work kept landing on
+`main`, and each catch-up got harder the longer it waited: a little conflict after every
+push is cheap, a hundred commits of conflicts at once is not.
+
+- **Which branches.** Every branch, local or on GitHub, that holds work not yet on `main`:
+  today `feat/plugin-api` and `feat/external-previewers`. Not `backup/*` branches (a backup
+  is kept as it was), and not branches whose work is already all on `main` — those are
+  deletion candidates, `docs/status.md` §4 lists them, and deleting one still needs the
+  maintainer's OK.
+- **How.** A merge, never a rebase: `git merge main` on the branch, with a commit message
+  in the repo's format, `[~] merge> bring main up to <short sha> into <branch>`. A merge
+  adds to the branch without rewriting what is on GitHub, so "never force-push" still holds.
+  Each of the two branches is checked out in its own worktree (`git worktree list`), so run
+  the merge there, for example `git -C ../trail-plugin-api merge main`. A branch cannot be
+  checked out in a second place.
+- **Conflicts.** Resolve them, keeping both sides' intent: the branch's feature, rebuilt
+  on what `main` now does. A conflict you cannot resolve with confidence is not guessed at:
+  `git merge --abort` leaves the branch exactly as it was, and you report in plain words
+  which branch is still behind, and why.
+- **Checks.** If the merge brought in any change to Rust code, `Cargo.toml`, `Cargo.lock`
+  or `build.rs`, run the five gates in that worktree before pushing the branch. A
+  documentation-only merge needs no build. The memory rules of §9 apply: one Cargo command
+  at a time, and the worktrees do not get `.cargo/config.toml`, so pass `-j 2` there. A
+  branch that fails the gates after a merge is fixed on the branch in the same turn, or
+  the merge is undone (`git reset --hard ORIG_HEAD`, before it is pushed) and reported. Never
+  push a branch that no longer builds.
+- **When.** In the same turn as the push to `main`, before the turn ends, the same as the
+  push itself. "Branches up to date" is part of the clean state §6 ends on.
 
 ### Things that are never the agent's call
 
@@ -264,7 +299,8 @@ and every commit lands on it.
 ### Keeping it clean
 
 At the end of a session the repository should look like someone tidy left it: `main`
-current and pushed, no stray local branches, no uncommitted changes, `git status` clean.
+current and pushed, every open branch containing all of `main` and pushed, no stray local
+branches, no uncommitted changes, `git status` clean.
 If it does not, say what is outstanding and why, in plain words — not in git terminology
 the maintainer will have to look up.
 
@@ -279,7 +315,8 @@ The format actually used in this repository:
 ```
 
 - **Sigil** — `[+]` adds something new, `[~]` changes or fixes something existing.
-- **Kind** — `feat`, `fix`, `doc`, `phase`, `release`.
+- **Kind** — `feat`, `fix`, `doc`, `phase`, `release`, and `merge` for bringing `main` into
+  an open branch (§6).
 - **Summary** — lowercase, under ~72 characters, says what changed and, for fixes, what
   was wrong. Backticks around identifiers are fine.
 
