@@ -14,17 +14,17 @@ This document translates `trail.md` (the product spec) into a concrete tech stac
 | Terminal backend | `crossterm` | Raw mode, alternate screen, cross-platform input events |
 | Async runtime | `tokio` | Runs the background worker pool without blocking the UI |
 | Fuzzy filtering | `nucleo` | Incremental fuzzy filter in Search Mode |
-| Syntax highlighting | `syntect` or `tree-sitter-highlight` | Text file preview |
-| Git status/branch | `gix` (pure Rust) or `git2` (libgit2 bindings) | Repo indicators, branch name, optional status |
+| Syntax highlighting | `syntect` | Text file preview |
+| Git status/branch | `gix` (pure Rust) | Repo indicators, branch name, optional status |
 | Filesystem watching | `notify` | "Automatic refresh after filesystem changes" |
 | Image handling | `image` + `ratatui-image` | Inline pixel preview via Kitty/iTerm2/Sixel, with a Unicode half-block fallback that works everywhere; protocol resolved once at startup from `[preview] image_protocol` |
-| Plugin scripting | `mlua` (Lua) or `extism` (WASM) | User-defined commands, custom preview providers |
+| Plugin scripting | `mlua` (Lua 5.4, vendored) | User-defined commands and hooks |
 | Config | `serde` + `toml` | Keybindings, theme, extension points |
 | CLI parsing | `clap` | Initial invocation flags (e.g. `--cwd-file`) |
 | Terminal panel | `portable-pty` + `vt100` | Runs each panel shell in a pseudo-terminal (ConPTY on Windows) and keeps its screen; Trail draws the grid itself rather than through a widget crate, so ratatui stays a single version |
 | Process table | `sysinfo` | Answers "is this panel shell running a command?" from its child processes, for the quit/close confirmations |
 
-**Alternative stack:** Go + `bubbletea`/`lipgloss`. Viable if the team prefers goroutines over `tokio` tasks. Slightly weaker syntax-highlighting and git ecosystem, but fast enough for this workload.
+Where the original plan named two candidates (`syntect` or `tree-sitter-highlight`, `gix` or `git2`, `mlua` or `extism`, and Go + `bubbletea` as an alternative to Rust), the table shows the one chosen; the reasoning is in the Decision Log of [`trail_implementation_plan.md`](trail_implementation_plan.md).
 
 ---
 
@@ -61,6 +61,35 @@ Everything in the spec's "Interface," "Navigation," "Filtering," and "Modes" sec
 | Window title (`src/window_title.rs`) | Sets the terminal's window or tab title to `trail <directory>` after each frame, as `[general] terminal_title` asks, writing only when it changes. Saves the shell's title on the terminal's title stack first and restores it on exit and from the panic hook; the PowerShell wrapper restores it on Windows, where ConPTY keeps no stack |
 | Exit summary (`src/summary.rs`) | The summary printed to the shell when Trail exits: how long the session ran, where it ended, what it changed, and what it left behind. `SessionStats` is counted on the UI thread as the session goes, read into a plain `SessionReport` at exit, and turned into lines by a pure `summary()`, as `[general] exit_summary` asks. Only what Trail did itself is counted |
 | Path formatter | Single place that decides how a path is spelled for a person versus for the OS (`src/pathfmt.rs`) |
+
+#### Module map
+
+The rows above describe what each component is for. This table names the files that make up the rest of the UI-thread side, so every module has a row to match its `//!` summary against.
+
+| Module | Owns |
+|---|---|
+| `src/main.rs` | Startup, terminal setup, the panic hook, the `PreviewRegistry`, the event loop; the only place `anyhow` is allowed |
+| `src/lib.rs` | The library surface, so the integration tests can reach internals |
+| `src/cli.rs` | The `clap` flags: `--config`, `--no-config`, `--cwd-file`, `--paths`, the start path |
+| `src/paths.rs` | Every location Trail owns (config, bookmarks, log); the only `ProjectDirs` caller |
+| `src/session.rs` | Writing `--cwd-file` on a normal exit, for the shell wrappers |
+| `src/app/state.rs` | `AppState`, `Entry`, `EntryKind`: the data model everything else reads or mutates |
+| `src/app/mode.rs` | `Mode`: Navigation, Visual, Search, Command, Tabs |
+| `src/app/history.rs` | The back/forward directory stack behind `u` / `Ctrl-r` |
+| `src/app/tabs.rs` | `TabState`: each tab's own directory, entries, selection, history and sort |
+| `src/input/keymap.rs` | Default and configured key bindings resolved to `Action`s, per mode |
+| `src/input/command_parser.rs` | The `:` and `!` grammar: parsing, history, completion, validation |
+| `src/actions/mod.rs` | The `Action` enum and its dispatch: every user-initiated mutation goes through it |
+| `src/actions/fs_ops.rs` | Rename, move, copy, delete, create; destructive operations always confirm first |
+| `src/actions/shell_exec.rs` | The suspend/resume sequence for the editor, `!` and `:git` (see below) |
+| `src/actions/clipboard.rs` | `ya`, `yr`, `yn`, `yc`: copying paths, names and content |
+| `src/config/schema.rs`, `src/config/terminal.rs` | The `serde` structs for every section, their validation, and `:set` |
+| `src/config/mod.rs` | Loading, the `*Overrides` structs, and merging them over the defaults in `default.toml` |
+| `src/config/last_used.rs` | Remembering the file last passed to `--config` |
+| `src/plugin/` | The Lua engine (`mlua`): hooks, `:plugin` actions, and the bookmark store |
+| `src/preview/` | The `PreviewProvider` trait and `PreviewRegistry`, the text, directory, binary and image providers, and `graphics.rs`, the inline-image protocol detected from environment variables |
+| `src/terminal/` | The terminal panel ([`terminal_panel.md`](terminal_panel.md)): its keys (matched before Trail's keymap), `:term`, shell profiles, and the busy-shell check |
+| `src/ui/` | Drawing: the navigation, preview, tab and terminal panels, the status bar, and the theme |
 
 ### Path rendering
 
@@ -172,8 +201,8 @@ on selection_change(entry):
 ```
 
 Key properties:
-- Every task communicates back via a single `mpsc` channel drained once per UI tick — no worker ever touches ratatui/crossterm state directly.
-- Results are tagged with the path/selection they correspond to, so a fast navigation past several entries doesn't render a stale preview arriving late from an earlier selection.
+- Every task communicates back via a single `mpsc` channel carrying one enum, `WorkerMsg` (`src/workers/mod.rs`: `Git`, `FsChanged`, `Preview`, `ImageMeta`, `TerminalOutput`, `TerminalExited`, `TransferProgress`, `TransferDone`), drained once per UI tick — no worker ever touches ratatui/crossterm state directly. The pseudocode above calls these `WorkerResult::*`, the name used when it was written.
+- **The generation guard.** Every `WorkerMsg::Preview` and `WorkerMsg::ImageMeta` carries the `generation` it answers, and `workers::merge` applies it only if that still equals `state.preview.generation`. So a fast navigation past several entries never renders a stale preview arriving late from an earlier selection.
 - Git and fs-watch state is cached per directory and invalidated rather than recomputed on every render.
 
 ---
@@ -183,7 +212,7 @@ Key properties:
 | Spec item | Mechanism |
 |---|---|
 | Custom preview providers (archive, PDF, etc.) | New `PreviewProvider` trait implementation, registered at startup — either built-in or via plugin |
-| Plugin system, user-defined commands | Lua (`mlua`) or WASM (`extism`) scripting API with hooks (`on_select`, `on_enter_dir`, custom actions) |
+| Plugin system, user-defined commands | Lua (`mlua`) scripting API with hooks (`on_select`, `on_enter_dir`, custom actions). A wider API is designed in [`plugin_api_plan.md`](plugin_api_plan.md) and built on the `feat/plugin-api` branch, not yet on `main` |
 | Configurable themes, custom key bindings | TOML config loaded once at startup, resolved by the mode/input handler |
 | Bookmarks, recent directories, tabs, split navigation | Additional fields on the existing state manager — no architectural change required |
 
@@ -193,13 +222,15 @@ Key properties:
 
 - Build via Cargo; cross-compile for Linux/macOS/Windows with `cross` or `cargo-zigbuild`. Both Linux releases are built with `cross`, whose container's old glibc keeps the binary running on older distributions and shared hosting; `.github/scripts/check-glibc-ceiling.sh` fails the build if a binary needs anything newer than glibc 2.28.
 - Publish binaries via GitHub Releases (CI-built on tag push).
-- Distribute through Homebrew, AUR, Scoop, and `cargo install`.
+- Distribute through `cargo install` (crate `trail-fm`) and the install scripts attached to each release. Manifests for Homebrew, AUR and Scoop are kept current in `pkg/`, but the tap, package and bucket they would be published to do not exist yet (`CLAUDE.md` §9).
 
 ---
 
-## 7. Open questions for the implementation plan
+## 7. Questions the implementation plan answered
 
-- Exact channel message enum shape between UI thread and workers (one `WorkerResult` enum vs. per-domain channels).
-- Debounce window length for filesystem watch events.
-- Whether the plugin API is Lua (simpler, synchronous) or WASM (sandboxed, more setup cost) for v1.
-- Terminal image protocol detection strategy (Kitty vs iTerm2 vs Sixel vs fallback).
+The original version of this document left four questions open. All are settled:
+
+- **Channel shape:** one enum, `WorkerMsg`, on one channel (§4).
+- **Filesystem-watch debounce:** 200 ms by default, configurable as `[general] fs_watch_debounce_ms`.
+- **Plugin language:** Lua through `mlua`, synchronous on the UI thread.
+- **Image protocol detection:** from environment variables (`#![forbid(unsafe_code)]` rules out querying the tty), flooring at Unicode half-blocks so an image always renders something; `[preview] image_protocol` overrides it.

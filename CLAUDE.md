@@ -27,6 +27,14 @@ The authoritative documents, in order of precedence for code-quality questions:
 | `docs/plugin_api_plan.md` | The shape the Lua plugin API is growing into, and the two decisions blocking it |
 | `docs/terminal_panel.md` | Product spec for the built-in terminal panel, and the decisions behind it |
 | `docs/release_process.md` / `docs/release_checklist.md` | Cutting a release |
+| `docs/status.md` | Where the repository stands on a given date: work in progress, what waits on the maintainer. A dated snapshot, so check its date |
+
+The user-facing documents — `README.md`, `docs/user_guide.md`, `docs/installation.md`,
+`docs/plugin_guide.md` and `CHANGELOG.md` — describe what `main` ships, and must agree with
+the code and with each other. `docs/trail_implementation_plan.md`,
+`docs/trail_implementation_guide.md` and parts of
+`docs/trail_development_environment_setup_guide.md` are records of the original build-out,
+marked as such at the top; read them as history, not as a description of the code.
 
 If code and a doc disagree, that is a bug in one of them — say so rather than silently
 picking a side.
@@ -65,6 +73,8 @@ src/
   cli.rs           clap flags (--config, --cwd-file, --paths, ...)
   window_title.rs  the terminal tab title (`trail <dir>`), and giving the shell's back
   pathfmt.rs       how a path is spelled for a human vs. for the OS (Windows `\\?\`)
+  metafmt.rs       how a size and a timestamp are spelled for a human
+  version.rs       the build label from build.rs; read the version here, never CARGO_PKG_VERSION
   paths.rs         every location Trail owns; the only ProjectDirs caller
   runtime.rs       the Tokio runtime, capped at 4 workers / 32 blocking threads
   logging.rs       the log file writer thread; a refused thread means no log, not a crash
@@ -72,7 +82,8 @@ src/
   summary.rs       what a session did, printed to the shell at exit ([general] exit_summary)
   terminal/        the terminal panel: mod.rs (TerminalPanel), input (keys, :term),
                    session (one shell: pty + threads), keys, profile, busy
-  app/             state.rs (AppState), mode.rs, history.rs, tabs.rs, sort.rs, scroll.rs
+  app/             state.rs (AppState), mode.rs, history.rs, tabs.rs, sort.rs, scroll.rs,
+                   marks.rs (the mark set, shared by every tab)
   ui/              mod.rs (render entry), nav_panel, preview_panel, tab_panel, terminal_panel,
                    status_bar, theme
   input/           keymap.rs, command_parser.rs
@@ -81,10 +92,13 @@ src/
   workers/         mod.rs (WorkerMsg + merge), git, fswatch, highlight, image_decode
   actions/         mod.rs (dispatch), fs_ops, shell_exec, run_report, transfer, progress, clipboard
   config/          schema.rs (serde structs), terminal.rs ([terminal] section),
-                   mod.rs (overrides + merge), default.toml, last_used.rs
+                   mod.rs (overrides + merge), default.toml, last_used.rs,
+                   persist.rs (`:config write`)
   plugin/          mod.rs, lua_api.rs, bookmarks.rs
 tests/integration/ main.rs (declares every suite), state_, preview_, progress_, command_parser_,
-                   render_snapshot_, summary_, tab_panel_, terminal_panel_, test_gg_sequence
+                   command_repeat_, render_snapshot_, summary_, tab_panel_, terminal_panel_,
+                   marks_, run_report_, jump_back_, bookmark_dest_, config_write_,
+                   install_script_, test_gg_sequence
 pkg/               homebrew/ aur/ scoop/ packaging manifests
 shell/             trail.bash|zsh|fish|ps1 — cd-on-exit wrappers, shipped in every archive
 ```
@@ -275,9 +289,8 @@ The format actually used in this repository:
 [~] release> fill v1.0.1 sha256 digests into package manifests
 ```
 
-Note: `docs/coding_standard.md` §14 and `docs/release_process.md` still describe the
-older `[Phase N] ...` prefix from the phased build-out. The format above is what the
-history uses and what new commits should follow.
+The older `[Phase N] ...` prefix belonged to the phased build-out and appears only in early
+history. `docs/coding_standard.md` §14 and `docs/release_process.md` now point here.
 
 ---
 
@@ -402,9 +415,11 @@ with a patch release, and annotate the bad release's notes with a pointer to the
 - Released: **v1.15.1**, from `main`, which is current and pushed. Also on crates.io as
   `trail-fm` (1.11.1 through 1.15.1, skipping 1.14.0, which never reached it).
 - The Homebrew tap (`WeedonSctt/homebrew-trail`), the Scoop bucket
-  (`WeedonSctt/trail-scoop-bucket`) and the AUR package that `README.md` tells people to
-  install from **do not exist** (checked 2026-10-21) — release step 9 has had nowhere to
-  push. The manifests in `pkg/` are current; creating the three is the maintainer's call.
+  (`WeedonSctt/trail-scoop-bucket`) and the AUR package **do not exist** (checked
+  2026-10-21) — release step 9 has had nowhere to push. `README.md` and
+  `docs/installation.md` keep their instructions but mark all three "not available yet";
+  remove those notes when they are created. The manifests in `pkg/` are current; creating
+  the three is the maintainer's call.
 - A new key name in `keymap.rs`'s `key_to_config_string` must also go in `NAMED_KEYS`.
   Otherwise its first letter becomes a prefix that swallows the next keystroke — how `t`
   (from `tab`) and `c` (from `ctrl-r`) were dead keys until v1.9.1. A unit test enumerates

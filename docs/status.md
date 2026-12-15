@@ -26,7 +26,7 @@ The full list is in [`CHANGELOG.md`](../CHANGELOG.md). The last few releases in 
   `/tmp/trail.log`.
 - **v1.15.0:** a session summary when Trail exits (`[general] exit_summary`), a progress
   bar for copies and moves, a fix for the crash on hosts that limit threads per account,
-  and Linux builds that run on systems as old as glibc 2.28 (Red Hat 9 and older).
+  and Linux builds that need only glibc 2.28 (Red Hat 8, Debian 10, Ubuntu 18.10 and later).
 - **v1.14.x:** a tab list panel (`t`).
 - **v1.13.0:** a result block after a `!` command, with `r` to run it again.
 
@@ -72,8 +72,9 @@ release. Each has its own folder beside the repository.
 1. **Test the external previewers** (§3.2). Nothing else blocks them.
 2. **Go-ahead to update the plugin API branch** (§3.1). It is a big catch-up, and doing it
    before the previewers land means doing some of it twice.
-3. **The Homebrew tap, Scoop bucket and AUR package.** `README.md` tells people to install
-   from them, but none of the three exists (checked 2026-10-21). Creating them is your call.
+3. **The Homebrew tap, Scoop bucket and AUR package.** None of the three exists (checked
+   2026-10-21), so `README.md` and `installation.md` now mark them "not available yet".
+   Creating them is your call.
 4. **Old branches.** Nothing is lost by deleting any of these, but deleting a branch on
    GitHub can't be undone, so it needs your OK:
 
@@ -88,36 +89,43 @@ release. Each has its own folder beside the repository.
 
 ## 5. Known problems
 
-### 5.1 Documents that disagree with each other
+### 5.1 Documentation health
 
-**The plugin API plan on `main` is the old version.** On `main`,
-[`plugin_api_plan.md`](plugin_api_plan.md) says "Nothing here is built" and has a §6
-titled "Two things that need a decision", which it leaves open. But
-[`upcoming_features.md`](upcoming_features.md) §2.14 on `main` says both questions were
-"Decided 2026-11-03": plugins may change files, and hooks stay on the UI thread with a
-time limit (`[plugins] budget_ms`). The branch's copy of the plan agrees with
-`upcoming_features.md`. `upcoming_features.md` notes that the branch's copy "replaces the
-one on `main`". So the newer copy exists, but anyone reading `main` sees two answers.
-This resolves itself when the branch lands.
+A pass over every document on 2026-12-14 found these disagreements and fixed them:
 
-**The date of the plugin decisions doesn't match what was built.** `upcoming_features.md`
-says the decisions were made on 2026-11-03, but the branch commit that settles them
-(`496a06c`, "settle the plugin API design") and the code are dated 2026-09-29. The
-explanation given is that the maintainer approved the branch's choices afterwards, but the
-document reads as if the decisions came first.
+- **The plugin API plan on `main` is the first draft.** It still lists two questions as
+  open that `upcoming_features.md` §2.14 records as answered, and the branch's copy
+  replaces it. It now opens with a note saying so. The plan is fully fixed when the branch
+  lands.
+- **The plugin decision dates.** The roadmap now says the API was built on 2026-09-29 and
+  its design choices approved on 2026-11-03, rather than reading as if the decisions came
+  first.
+- **The external previewers were labelled "planned".** They are now "built, awaiting the
+  maintainer's test", and §2.19 says what remains. Its shipping note still named v1.10.0,
+  the number the terminal panel took.
+- **Out-of-date counts.** How far the plugin branch is behind is now 112, dated.
+- **The coding standard contradicted `CLAUDE.md`.** It asked for `[Phase N]` commit
+  messages, a reviewer's approval and `TODO(phase-N)` markers, allowed `unsafe` at the Lua
+  boundary, mentioned a `rustfmt.toml` that doesn't exist, and used wrong file names. It now
+  matches `CLAUDE.md`.
+- **The architecture doc** still offered alternatives (`gix` or `git2`, Lua or WASM, Rust
+  or Go) and four "open questions", all long settled. It now names the choices, describes
+  the generation guard and the real `WorkerMsg` enum, and has a row for every module.
+- **The README and installation guide** offered Homebrew, AUR and Scoop as if they work;
+  they now say these are not available yet. The README also said CI runs four checks (it
+  runs five), and its tables lacked `--paths` and `:sort`. The installation guide said
+  every method installs the shell wrappers; `cargo install` does not.
+- **The user guide** didn't mention `:plugin`.
+- **The release process** didn't mention publishing to crates.io, or that releases are
+  cut from `main`.
+- **`CLAUDE.md`**: its repository map was missing four source files and seven test suites.
+- **The build-out documents** (implementation plan and guide, part of the setup guide)
+  read as current, and the setup guide's starter `Cargo.toml` asks for `ratatui-image` 1,
+  the version that once broke `cargo install`. All three now say at the top that they are
+  history.
 
-**The external previewers are labelled "planned".** Row 21 of the table in
-`upcoming_features.md` §1 says **planned**. The same document's §2.19 says the decisions
-are "settled, not open" and that the work happens on `feat/external-previewers`, and that
-branch has finished all five steps. "Built, waiting on the maintainer's test" would be
-accurate.
-
-**The plugin API's "behind by" count is out of date.** `upcoming_features.md` §2.14 says 87
-commits behind, as of 2026-11-03; it is now 112.
-
-**[`plugin_guide.md`](plugin_guide.md) describes only the old API.** That is right for
-`main`, but the guide hasn't changed since 2026-08-02, so the branch has to bring its new
-version when it lands. Something to watch during the merge, not a bug today.
+Still to watch: [`plugin_guide.md`](plugin_guide.md) describes only the API on `main`,
+which is right today. The plugin branch has to bring its new version when it lands.
 
 ### 5.2 Files past the size limit
 
@@ -149,8 +157,8 @@ When the RAM is in, delete that file and the entry in `CLAUDE.md` §9.
 1. Maintainer tests the external previewers; update the branch on top of `main`; release
    as v1.16.0.
 2. Update the plugin API branch on top of that, check it, and release it as the next
-   minor version. Its plan document replaces the one on `main`, which clears most of §5.1.
-3. Fix whatever disagreements §5.1 still lists afterwards.
-4. Delete the old branches in §4.4, once approved.
-5. Split the oversized files in §5.2.
-6. Decide whether to create the package repositories, or stop listing them in `README.md`.
+   minor version. Its plan document and plugin guide replace the ones on `main` (§5.1).
+3. Delete the old branches in §4.4, once approved.
+4. Split the oversized files in §5.2.
+5. Decide whether to create the package repositories. Until then, `README.md` and
+   `installation.md` mark them "not available yet".

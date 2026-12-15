@@ -1,6 +1,13 @@
 # Trail — Implementation Guide
 
-**Purpose of this document.** `trail.md` defines *what* Trail does (product spec). `trail-architecture.md` defines *how it's structured* (stack, process model, thread responsibilities). This document is the third layer: a concrete, buildable reference — file layout, data types, function signatures, and a phased plan — so an implementer can go from architecture to working code without re-deriving decisions. Every component named in `trail-architecture.md`'s tables is given a home here.
+> **Historical.** This guide shaped the original build-out (Phases 0–9, all complete). Where
+> it leaves a choice open (`syntect` or `tree-sitter`, `gix` or `git2`, Lua or WASM, Rust or
+> Go), the choice has been made: `syntect`, `gix`, Lua through `mlua`, Rust. For the code as
+> it stands, see [`trail_architecture.md`](trail_architecture.md) and the repository map in
+> `CLAUDE.md` §3; for the decisions, the Decision Log in
+> [`trail_implementation_plan.md`](trail_implementation_plan.md).
+
+**Purpose of this document.** `trail.md` defines *what* Trail does (product spec). `trail_architecture.md` defines *how it's structured* (stack, process model, thread responsibilities). This document is the third layer: a concrete, buildable reference — file layout, data types, function signatures, and a phased plan — so an implementer can go from architecture to working code without re-deriving decisions. Every component named in `trail_architecture.md`'s tables is given a home here.
 
 ---
 

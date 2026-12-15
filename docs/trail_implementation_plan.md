@@ -1,14 +1,21 @@
 # Trail — Implementation Plan
 
+> **Historical, except the Decision Log.** This is the plan for the original build-out,
+> Phases 0–9, all of which are complete. File layouts, test paths and stubs described here
+> are as planned then, not as the code stands now: for that, see
+> [`trail_architecture.md`](trail_architecture.md) and the repository map in `CLAUDE.md` §3.
+> The **Decision Log** below is still live: a change that swaps a crate named in the
+> architecture doc is recorded there.
+
 ## Purpose & Sources
 
 This plan turns the three project documents into a single, phase-by-phase execution plan:
 
 - **`trail.md`** — product spec (*what* Trail does)
-- **`trail-architecture.md`** — tech stack, process model, thread responsibilities (*how it's structured*)
-- **`trail-implementation-guide.md`** — file layout, data types, function signatures, and the original 10-phase build table (*how it's built*)
+- **`trail_architecture.md`** — tech stack, process model, thread responsibilities (*how it's structured*)
+- **`trail_implementation_guide.md`** — file layout, data types, function signatures, and the original 10-phase build table (*how it's built*)
 
-Phase numbering below (0–9) matches `trail-implementation-guide.md` §10 exactly, so this plan stays traceable back to the source doc. Each phase is expanded from a one-line scope into concrete tasks, file-level ownership, dependencies, exit criteria, and testing. The plan adds an execution-strategy layer (grouping, parallelization, a dependency graph), a consolidated testing view, and a decision log for the handful of things the source docs leave genuinely open.
+Phase numbering below (0–9) matches `trail_implementation_guide.md` §10 exactly, so this plan stays traceable back to the source doc. Each phase is expanded from a one-line scope into concrete tasks, file-level ownership, dependencies, exit criteria, and testing. The plan adds an execution-strategy layer (grouping, parallelization, a dependency graph), a consolidated testing view, and a decision log for the handful of things the source docs leave genuinely open.
 
 ---
 

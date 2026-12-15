@@ -351,6 +351,8 @@ Command mode allows you to execute powerful filesystem operations and shell comm
 - `:unmark`: Clear every mark (the same as `Esc` in Navigation Mode)
 - `:term`, `:term new [profile]`, `:term close`, `:term <n>`, `:term max`: Drive the
   terminal panel — see [Terminal Panel](#5-terminal-panel)
+- `:plugin <name> [arg]`: Run an action registered by a Lua plugin enabled in
+  `[plugins] enabled` — see the [plugin guide](plugin_guide.md)
 
 `:mv` and `:cp` run in the background, so a large copy never freezes Trail: the status bar
 shows how far it has got while it works, and reports what happened when it is done:

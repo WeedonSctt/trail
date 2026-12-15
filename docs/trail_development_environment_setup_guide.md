@@ -1,6 +1,14 @@
 # Trail — Development Environment Setup Guide
 
-Step-by-step setup to go from an empty machine to `cargo run` working, based on the stack defined in `trail-architecture.md`.
+> **Partly historical.** Sections 1–4, 6 and 9 (toolchain, build dependencies, terminals,
+> editor, OS settings and dev tools) still apply. §5, "Scaffold the project", including its
+> starter `Cargo.toml`, is from before the first commit and is **not** how to set up a clone
+> of the repository today: clone it and
+> use the `Cargo.toml` it has. That starter set lists `git2` and `ratatui-image = "1"`;
+> Trail uses `gix`, and `ratatui-image` 2.x, which must match Trail's `ratatui` (`CLAUDE.md`
+> §9). The gates a change must pass are in `CLAUDE.md` §2.
+
+Step-by-step setup to go from an empty machine to `cargo run` working, based on the stack defined in `trail_architecture.md`.
 
 ---
 

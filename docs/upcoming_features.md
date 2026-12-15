@@ -85,12 +85,12 @@ test itself).
 | 13 | Sort the listing by size, time or extension | no way to find the biggest or newest file | **done** — v1.8.0, `[navigation] sort_by` |
 | 14 | Size and modification time in the listing | both visible only one file at a time, in the preview | **done** — v1.8.0, `[navigation] entry_details` |
 | 15 | A scroll margin, so the selection leaves the last row | the selection is pinned to the bottom for the whole lower part of a listing | **done** — v1.9.0, `[navigation] scroll_margin` |
-| 16 | A plugin API that can act, not just observe | a plugin can watch and log and do nothing else | **in progress** — built on the `feat/plugin-api` branch, decisions settled 2026-11-03, not yet on `main`; §2.14 |
+| 16 | A plugin API that can act, not just observe | a plugin can watch and log and do nothing else | **in progress** — built on the `feat/plugin-api` branch on 2026-09-29, its design choices approved 2026-11-03, not yet on `main`; §2.14 |
 | 17 | `t` and `c` silently swallow the next keystroke | a named-key binding makes its first letter a prefix | **done** — v1.9.1; the pending-key indicator followed on 2026-10-19, §2.15 |
 | 18 | An optional version indicator in the view | no way to tell which build a running session is | **done** — v1.8.2, `[general] show_version` |
 | 19 | Keep the path on screen during Command Mode | the command line covers the only copy of it | **done** — v1.8.3, the nav panel's bottom border |
 | 20 | `\` missing from a pasted path | AltGr characters dropped from the command line and search | **done** — v1.9.2, §2.18 |
-| 21 | External previewer tools per file type, toggled with `P` | PDFs show only metadata; Markdown only as source; no way to use `pdftotext`, `glow`, `chafa`, `ffprobe` | **planned** — §2.19 |
+| 21 | External previewer tools per file type, toggled with `P` | PDFs show only metadata; Markdown only as source; no way to use `pdftotext`, `glow`, `chafa`, `ffprobe` | **built, awaiting the maintainer's test** — on the `feat/external-previewers` branch since 2026-10-05, not yet on `main`; §2.19 |
 | 22 | Marks that survive navigation, a visual mode, and copy / move here | no way to pick files in one place and paste them in another; `:mv`/`:cp` act on one entry or a pattern | **done** — v1.11.0; §2.20 |
 | 23 | Repeat the last command with one key | re-running a `:` or `!` command means `:`, `↑`, `Enter` | **done** — v1.11.0, `@` (also repeats `dd`, `pp`, `pm`); §2.21 |
 | 24 | Bookmarks as `:mv` / `:cp` destinations | `:mv` to a bookmarked place means typing its full path | **done** — v1.11.0, `@name`; §2.22 |
@@ -398,7 +398,7 @@ the way the `feat/plugin-api` branch already builds them, so the decisions cost 
   invariant 1 that a plugin author has to choose, and it is documented rather than prevented.
 
 **Status.** Built on `feat/plugin-api`, which forked from `main` at v1.9.1. It needs bringing
-up to date before it can land: as of 2026-11-03 it is 87 commits behind, with conflicts in
+up to date before it can land: it was 87 commits behind on 2026-11-03 and 112 on 2026-12-14, with conflicts in
 `CHANGELOG.md`, `CLAUDE.md`, `docs/trail_architecture.md`, `src/main.rs` and
 `src/ui/status_bar.rs`. Its version of [`plugin_api_plan.md`](plugin_api_plan.md) records these
 answers and replaces the one on `main`, which still lists them as open.
@@ -583,6 +583,11 @@ preview pane. On the maintainer's machine `pdftotext`, `bat` and `ffprobe` are i
 
 This is not `o` (`open_with_os`), which hands the file to a GUI application and stays as
 it is.
+
+**Status.** All five steps of the order of work below, and the performance budgets, are
+built on `feat/external-previewers` (7 commits, 2026-10-05). It waits on the maintainer's
+manual pass, then has to be rebased onto `main`, which is 107 commits ahead as of
+2026-12-14 and now includes the terminal panel ([`terminal_panel.md`](terminal_panel.md) §12).
 
 #### Decisions
 
@@ -778,7 +783,8 @@ the metadata.
 
 After the maintainer's pass and B1–B6: rebase onto `main` if it has moved,
 `merge --ff-only`, push, delete the branch locally and remotely (SHA printed first), then
-the release sequence in `CLAUDE.md` §8 as **v1.10.0**, including the post-release doc
+the release sequence in `CLAUDE.md` §8 as the next minor version (first planned as
+v1.10.0, a number the terminal panel took when it shipped first), including the post-release doc
 update and the `trail.exe` replacement on this machine. Until then the branch stays open
 on purpose, and is reported as such at the end of every session that touches it.
 

@@ -103,16 +103,20 @@ Full guide: [docs/installation.md](docs/installation.md). Quick paths:
 
 | Method | Platform | Command |
 |---|---|---|
-| [Homebrew](#homebrew) | macOS | `brew tap WeedonSctt/trail && brew install trail` |
-| [AUR](#aur) | Arch Linux | `paru -S trail` |
-| [Scoop](#scoop) | Windows | `scoop bucket add trail …` |
 | [Install script](#install-script) | Linux / macOS | `curl -fsSL … \| sh` |
 | [Install script](#install-script) | Windows | `irm … \| iex` |
 | [crates.io](#cratesio) | any | `cargo install trail-fm --locked` |
 | [From source](#from-source) | any | `cargo install --git …` |
+| [Homebrew](#homebrew) | macOS | not published yet |
+| [AUR](#aur) | Arch Linux | not published yet |
+| [Scoop](#scoop) | Windows | not published yet |
 
-Every method except crates.io and from-source ships the shell wrappers needed for
-[cd-on-exit](#shell-integration).
+The install scripts ship the shell wrappers needed for [cd-on-exit](#shell-integration);
+crates.io and from-source do not.
+
+> **Homebrew, AUR and Scoop are not available yet.** Their manifests are kept up to date in
+> `pkg/`, but the tap, AUR package and bucket that the commands below install from have not
+> been created, so the commands fail today. Use the install script or crates.io.
 
 ### Homebrew
 
@@ -240,6 +244,7 @@ trail [<start-path>]
 | `--config <path>` | Load a TOML config file. The path is remembered for later runs. |
 | `--no-config` | Ignore the remembered config for this run only. |
 | `--cwd-file <path>` | Write the final directory here on normal exit (used by the shell wrappers). |
+| `--paths` | Print every file and directory Trail uses (binary, config, data, log, shell wrappers), then exit. |
 | `--version`, `--help` | Version and usage information. |
 
 ### Navigation mode
@@ -384,6 +389,7 @@ Press `:` for operations that take arguments.
 | `:cp <pattern> <dir>` | Copy everything matching `*`/`?` into a directory |
 | `:mv @name\route\` | A destination starting with `@` is a bookmark, e.g. `:mv @docs\next\`; `Tab` completes the names |
 | `:unmark` | Clear every mark |
+| `:sort <key> [reverse]` | Sort by `name`, `size`, `modified` or `extension`; `:sort reverse` flips the order |
 | `:git <subcommand>` | Run a git subcommand, e.g. `:git status --short` |
 | `:set <key> <value>` | Change a setting at runtime — see [Configuration](#configuration) |
 | `:config write` | Save this session's `:set` changes into `trail.toml`, comments intact |
@@ -508,6 +514,10 @@ Full guide with a worked end-to-end example: **[docs/plugin_guide.md](docs/plugi
 | [Product spec](docs/trail.md) | What Trail is, and the design philosophy behind it |
 | [Architecture](docs/trail_architecture.md) | Tech stack, UI thread / worker pool split, program logic |
 | [Coding standard](docs/coding_standard.md) | Conventions every PR is held to |
+| [Terminal panel](docs/terminal_panel.md) | The built-in terminal: how it behaves, and the decisions behind it |
+| [Changelog](CHANGELOG.md) | What each release changed, for someone upgrading |
+| [Upcoming features](docs/upcoming_features.md) | Improvements assessed, built and still open, and why |
+| [Project status](docs/status.md) | Where the repository stands: work in progress and what it waits on |
 | [Release process](docs/release_process.md) · [checklist](docs/release_checklist.md) | How a release is cut and verified |
 
 ---
@@ -529,8 +539,9 @@ Environment setup, including optional tooling:
 Trail is a single process split into two concurrency domains. The **UI thread** owns the terminal
 exclusively and must never block. An **async worker pool** handles everything with variable
 latency — git status, filesystem watching, syntax highlighting, image decoding — and reports back
-over an `mpsc` channel drained once per tick. Results are tagged with the selection they belong to,
-so navigating quickly past several entries never renders a stale preview.
+over an `mpsc` channel drained once per tick. Each preview result carries the generation number
+of the request it answers, and is dropped if the selection has moved on since, so navigating
+quickly past several entries never renders a stale preview.
 
 Preview types are pluggable through the `PreviewProvider` trait: a new type (PDF, archive, …) is a
 new implementation registered at startup, not a change to the core loop. See
@@ -543,11 +554,13 @@ The project follows the [coding standard](docs/coding_standard.md). Every PR mus
 ```sh
 cargo fmt --check
 cargo clippy --workspace --all-targets --all-features -- -D warnings
+cargo build --workspace --all-features
 cargo test --workspace --all-features
 cargo doc --workspace --no-deps --all-features
 ```
 
-CI runs the same four gates on every push and pull request.
+CI runs the same five gates on every push and pull request, plus a check that the Linux
+binaries need nothing newer than glibc 2.28.
 
 ---
 

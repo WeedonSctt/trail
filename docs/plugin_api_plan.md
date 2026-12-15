@@ -1,5 +1,13 @@
 # Trail — Plugin API Plan
 
+> **This copy is out of date.** It is the first draft, from 2026-09-29. Both questions it
+> leaves open in §6 were settled, and the API was built, on the `feat/plugin-api` branch,
+> whose own copy of this document replaces this one when the branch lands. The answers,
+> approved by the maintainer on 2026-11-03, are recorded in
+> [`upcoming_features.md`](upcoming_features.md) §2.14: plugins may change files, with no
+> permission setting, and hooks stay on the UI thread, stopped past `[plugins] budget_ms`.
+> Nothing below is on `main`, and `[plugins] budget_ms` does not exist here yet.
+
 A design for widening the Lua plugin surface from "observe and log" to "read the
 session and change it". **Nothing here is built.** This document decides the shape
 so the implementation is a matter of typing, and records the two questions that

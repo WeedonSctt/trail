@@ -11,7 +11,10 @@ The release workflow is fully automated once a version tag is pushed. The mainta
 1. Prepare the release: close the `CHANGELOG.md` `[Unreleased]` section into `[X.Y.Z]`, and bump the version in `Cargo.toml` and the four package manifests.
 2. Push the tag — CI does the rest.
 3. Review the draft GitHub Release, fill in the notes, and publish.
-4. Update package manager formulas (Homebrew, AUR, Scoop).
+4. Publish the crate to crates.io as `trail-fm`.
+5. Fill the real digests into the package manifests (Homebrew, AUR, Scoop), and push them to their repositories once those exist (`CLAUDE.md` §9: none of the three does yet).
+
+**Release from `main`, and tag `main`.** There is no release branch: the tag is what `release.yml` fires on and what pins the commit. `CLAUDE.md` §8 has the same sequence, plus the steps that follow a release on the maintainer's machine.
 
 ---
 
@@ -65,7 +68,7 @@ The release workflow (`.github/workflows/release.yml`) fires immediately on tag 
 
 The release workflow:
 
-1. Runs `fmt`, `clippy`, `test`, and `doc` — fails fast if any gate fails.
+1. Runs the five gates (`fmt`, `clippy`, `build`, `test`, `doc`) — fails fast if any gate fails.
 2. Builds release binaries for all five targets in parallel.
    It sets `TRAIL_RELEASE` to the tag, which `build.rs` accepts only when it equals `v` + the `Cargo.toml` version, and then checks that each binary it can run reports exactly `trail X.Y.Z`. A tag that disagrees with `Cargo.toml` fails here rather than shipping a binary labelled as a dev build.
 3. Packages each binary with the shell wrappers into an archive.
@@ -95,6 +98,17 @@ Once CI completes:
    Ten in total. The four scripts are attached as *assets*, not merely present in the repository, because the documented one-liners resolve against the release (`.../releases/latest/download/install.sh`). A missing one turns a documented command into a 404.
 4. Verify `checksums.txt` contains a line for every archive, and check one digest yourself rather than trusting the job.
 5. Click **Publish release**, and mark it as the latest release.
+
+### 5a. Publish to crates.io
+
+From the tagged commit, with a clean tree, and only after the draft has been reviewed — a published version can be yanked but never replaced:
+
+```sh
+cargo publish --dry-run --target-dir target/publish
+cargo publish --target-dir target/publish
+```
+
+The crate is `trail-fm`. The separate target directory matters: a plain `cargo publish` builds its packaged copy in `target/debug`, where it makes every later dev build report the bare release version (`CLAUDE.md` §9). Delete `target/publish` afterwards; it is a whole second build. Then run the [Cargo Install Verification](#cargo-install-verification) below.
 
 ### 6. Update Homebrew formula
 

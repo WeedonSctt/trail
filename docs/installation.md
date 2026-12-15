@@ -2,13 +2,15 @@
 
 Trail is a terminal-first workspace for navigating, inspecting and acting on the filesystem.
 
-> **Note on shell wrappers:** Trail's "cd-on-exit" behaviour — where your shell changes to the last directory Trail was browsing — requires a **shell wrapper function**. Every installation method below includes the wrapper. Sourcing it is a one-time step per shell; see [Shell Wrapper Setup](#shell-wrapper-setup) for instructions.
+> **Note on shell wrappers:** Trail's "cd-on-exit" behaviour — where your shell changes to the last directory Trail was browsing — requires a **shell wrapper function**. Every installation method below includes the wrapper except `cargo install` (§6), which installs only the binary. Sourcing it is a one-time step per shell; see [Shell Wrapper Setup](#shell-wrapper-setup) for instructions.
+
+> **Not available yet: Homebrew, AUR and Scoop (§1–3).** The manifests for all three are kept current in the repository's `pkg/` directory, but the Homebrew tap, the AUR package and the Scoop bucket the commands below install from have not been created, so those commands fail today. Use the install script (§4–5), `cargo install` (§6) or a release archive (§7).
 
 ---
 
 ## Installation Methods
 
-### 1. Homebrew (macOS — recommended for macOS users)
+### 1. Homebrew (macOS)
 
 First tap the Trail repository:
 
