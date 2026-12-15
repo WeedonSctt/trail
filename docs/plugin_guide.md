@@ -138,7 +138,7 @@ file, where there is nothing to read yet.
 | `trail.cwd()` | `{ path, entry_count, show_hidden, sort = { by, reverse, dirs_first }, git_branch, git_dirty }` — the `git_` fields are `nil` outside a repository |
 | `trail.config(key)` | any key `:set` accepts, as `"editor"` or `"general.editor"`; `nil` if there is no such key |
 | `trail.tabs()` | `{ count, active }`, 1-based |
-| `trail.mode()` | `"navigation"`, `"search"` or `"command"` |
+| `trail.mode()` | `"navigation"`, `"search"`, `"command"`, `"visual"` (selecting a range with `v`) or `"tabs"` (the tab panel has the keyboard) |
 | `trail.version()` | Trail's version, e.g. `"1.10.0"` — available everywhere |
 
 ### Entry tables

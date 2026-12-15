@@ -4,7 +4,7 @@ The design for widening the Lua plugin surface from "observe and log" to "read t
 session, change it, and extend it". The earlier version of this document (at v1.8.3)
 settled the core mechanism — plugins *request* `Action`s rather than mutate state — and
 left two questions open. This version answers both, adds five capabilities the first
-draft did not cover, and is what the `feat/plugin-api` branch implements.
+draft did not cover, and is what the `feat/plugins` branch implements.
 
 User-facing reference: [`plugin_guide.md`](plugin_guide.md). Triage entry:
 [`upcoming_features.md`](upcoming_features.md) §2.14.
