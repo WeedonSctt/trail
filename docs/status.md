@@ -38,19 +38,19 @@ are done. The two that aren't are below.
 Both are built and pushed to GitHub, but neither is on `main`, so neither is in a
 release. Each has its own folder beside the repository.
 
-### 3.1 Plugin API — `feat/plugin-api`
+### 3.1 Plugin API — `feat/plugins`
 
 - **Folder:** `../trail-plugin-api`
 - **What it does:** plugins can read the session, act on it, bind keys, run background
   jobs and add previewers. The design is in that branch's copy of
   `docs/plugin_api_plan.md`.
-- **How far along:** built and documented in 4 commits, all dated 2026-09-29.
-- **How far behind:** `main` has moved on **112 commits** since the branch was made
-  (`upcoming_features.md` still says 87, as counted on 2026-11-03). Expected conflicts
-  include `CHANGELOG.md`, `CLAUDE.md`, `docs/trail_architecture.md`, `src/main.rs` and
-  `src/ui/status_bar.rs`.
-- **Before it can be released:** bring it up to date with `main`, pass all five checks,
-  then a release. The open design questions were settled on 2026-11-03
+- **How far along:** built and documented on 2026-09-29 on `feat/plugin-api`, which had
+  fallen 114 commits behind. On 2026-12-14 its 4 commits were replayed onto `main`
+  (v1.15.1) as the new branch `feat/plugins`, and the old branch was deleted. Its last
+  commit was `53b9324`, if it is ever needed.
+- **How far behind:** not at all; `CLAUDE.md` §6 keeps it up to date with `main`.
+- **Before it can be released:** the maintainer tests it by hand, then it goes onto
+  `main` and into a minor release. The design questions were settled on 2026-11-03
   (`upcoming_features.md` §2.14).
 
 ### 3.2 External previewers — `feat/external-previewers`
@@ -70,8 +70,7 @@ release. Each has its own folder beside the repository.
 ## 4. Waiting on the maintainer
 
 1. **Test the external previewers** (§3.2). Nothing else blocks them.
-2. **Go-ahead to update the plugin API branch** (§3.1). It is a big catch-up, and doing it
-   before the previewers land means doing some of it twice.
+2. **Test the plugin API** (§3.1), now that it is up to date with `main`.
 3. **The Homebrew tap, Scoop bucket and AUR package.** None of the three exists (checked
    2026-10-21), so `README.md` and `installation.md` now mark them "not available yet".
    Creating them is your call.
@@ -156,8 +155,9 @@ When the RAM is in, delete that file and the entry in `CLAUDE.md` §9.
 
 1. Maintainer tests the external previewers; update the branch on top of `main`; release
    as v1.16.0.
-2. Update the plugin API branch on top of that, check it, and release it as the next
-   minor version. Its plan document and plugin guide replace the ones on `main` (§5.1).
+2. Maintainer tests the plugin API (`feat/plugins`, already up to date with `main`), then
+   release it as the next minor version. Its plan document and plugin guide replace the
+   ones on `main` (§5.1).
 3. Delete the old branches in §4.4, once approved.
 4. Split the oversized files in §5.2.
 5. Decide whether to create the package repositories. Until then, `README.md` and
