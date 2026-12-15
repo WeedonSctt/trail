@@ -592,7 +592,10 @@ fn a_previewer_without_a_match_is_refused_at_load() {
 fn the_shipped_plugins_load() {
     let examples = [
         ("bookmarks", trail::plugin::EXAMPLE_BOOKMARKS_PLUGIN),
-        ("git_line", include_str!("../../examples/plugins/git_line.lua")),
+        (
+            "git_line",
+            include_str!("../../examples/plugins/git_line.lua"),
+        ),
         (
             "open_in_editor",
             include_str!("../../examples/plugins/open_in_editor.lua"),
