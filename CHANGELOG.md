@@ -53,7 +53,14 @@ the commits said rather than what the users saw.
 - `trail.on_fs_change` fires when files change in the current directory.
 - `[plugins] budget_ms` (default `50`): how long one call into a plugin may run
   before Trail stops it and says which plugin it was.
-- Five example plugins in `examples/plugins/`.
+- Plugins work with marks: `trail.targets()` gives what `dd` would act on (the visual
+  range, else the marks, else the selection), `trail.mark` and `trail.unmark` change the
+  marks, and `trail.on_marks_change` reports changes. `trail.rename(path, name)` renames
+  any entry.
+- A plugin's key can work in visual mode (`modes`), and `@` can repeat its action
+  (`repeatable`).
+- Seven example plugins in `examples/plugins/`. `zip_targets` archives the marked files with
+  `gz`, and `number_files` numbers them with `gn`.
 
 ### Changed
 

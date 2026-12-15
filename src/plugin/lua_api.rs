@@ -27,6 +27,7 @@ use std::time::{Duration, Instant};
 use mlua::{Function, HookTriggers, IntoLuaMulti, Lua, MultiValue, Table, Value};
 use thiserror::Error;
 
+use crate::app::mode::Mode;
 use crate::app::state::{AppState, Entry};
 use crate::plugin::api::{self, Binding, Callbacks, Hook, Queue, Registry};
 use crate::plugin::previewer::PreviewerRule;
@@ -95,6 +96,7 @@ impl std::fmt::Debug for PluginEngine {
             s.field("on_select", &r.on_select.len())
                 .field("on_enter_dir", &r.on_enter_dir.len())
                 .field("on_fs_change", &r.on_fs_change.len())
+                .field("on_marks_change", &r.on_marks_change.len())
                 .field("actions", &r.actions.len())
                 .field("bindings", &r.bindings.len())
                 .field("previewers", &r.previewers.len());
@@ -191,7 +193,8 @@ impl PluginEngine {
             r.on_select.retain(|h| h.plugin != plugin);
             r.on_enter_dir.retain(|h| h.plugin != plugin);
             r.on_fs_change.retain(|h| h.plugin != plugin);
-            r.actions.retain(|(_, h)| h.plugin != plugin);
+            r.on_marks_change.retain(|h| h.plugin != plugin);
+            r.actions.retain(|a| a.hook.plugin != plugin);
             r.bindings.retain(|b| b.plugin != plugin);
             r.previewers.retain(|p| p.plugin != plugin);
         }
@@ -246,6 +249,14 @@ impl PluginEngine {
             trail.set(
                 "mode",
                 scope.create_function(|_, ()| Ok(read::mode(state)))?,
+            )?;
+            trail.set(
+                "marks",
+                scope.create_function(|_, ()| Ok(read::marks(state)))?,
+            )?;
+            trail.set(
+                "targets",
+                scope.create_function(|lua, ()| read::targets(lua, state))?,
             )?;
 
             self.deadline.set(Some(Instant::now() + self.budget));
@@ -319,7 +330,7 @@ impl PluginEngine {
         }
         let path = crate::pathfmt::display(&entry.path);
         self.fire(state, "on_select", hooks, |lua| {
-            (path.as_str(), read::entry_table(lua, entry)?).into_lua_multi(lua)
+            (path.as_str(), read::entry_table(lua, state, entry)?).into_lua_multi(lua)
         });
     }
 
@@ -348,6 +359,25 @@ impl PluginEngine {
         });
     }
 
+    /// Whether any plugin listens to `on_marks_change`.
+    pub(crate) fn has_marks_hooks(&self) -> bool {
+        self.lua
+            .app_data_ref::<Registry>()
+            .is_some_and(|r| !r.on_marks_change.is_empty())
+    }
+
+    /// Fires every `on_marks_change` hook with what was marked and unmarked.
+    pub fn fire_on_marks_change(&self, state: &AppState, added: &[PathBuf], removed: &[PathBuf]) {
+        let hooks = self.hooks(|r| &r.on_marks_change);
+        self.fire(state, "on_marks_change", hooks, |lua| {
+            let change = lua.create_table()?;
+            change.set("count", state.marks.len())?;
+            change.set("added", read::display_all(added))?;
+            change.set("removed", read::display_all(removed))?;
+            change.into_lua_multi(lua)
+        });
+    }
+
     /// Runs the action registered as `name` with `arg`, and says how it went.
     ///
     /// The handler's return value is the outcome: nothing or `true` succeeds
@@ -358,7 +388,8 @@ impl PluginEngine {
             let Some(r) = self.lua.app_data_ref::<Registry>() else {
                 return ActionOutcome::NotFound;
             };
-            r.actions.iter().find(|(n, _)| n == name).map(|(_, h)| {
+            r.actions.iter().find(|a| a.name == name).map(|a| {
+                let h = &a.hook;
                 (
                     h.plugin.clone(),
                     self.lua.registry_value::<Function>(&h.key),
@@ -432,7 +463,7 @@ impl PluginEngine {
     pub fn action_names(&self) -> Vec<String> {
         self.lua
             .app_data_ref::<Registry>()
-            .map(|r| r.actions.iter().map(|(n, _)| n.clone()).collect())
+            .map(|r| r.actions.iter().map(|a| a.name.clone()).collect())
             .unwrap_or_default()
     }
 
@@ -444,20 +475,31 @@ impl PluginEngine {
             .unwrap_or_default()
     }
 
-    /// The action and argument bound to `keys`, if a plugin bound it.
-    pub fn binding_for(&self, keys: &str) -> Option<(String, String)> {
+    /// Whether `@` repeats the action `name` when a key ran it.
+    pub fn is_repeatable(&self, name: &str) -> bool {
+        self.lua.app_data_ref::<Registry>().is_some_and(|r| {
+            r.actions
+                .iter()
+                .find(|a| a.name == name)
+                .is_some_and(|a| a.repeatable)
+        })
+    }
+
+    /// The action and argument bound to `keys` in `mode`, if a plugin bound it.
+    pub fn binding_for(&self, keys: &str, mode: &Mode) -> Option<(String, String)> {
         let r = self.lua.app_data_ref::<Registry>()?;
         r.bindings
             .iter()
-            .find(|b| b.keys == keys)
+            .find(|b| b.keys == keys && b.fires_in(mode))
             .map(|b| (b.action.clone(), b.arg.clone()))
     }
 
-    /// Whether `ch` starts a multi-key sequence a plugin bound.
-    pub fn is_binding_prefix(&self, ch: char) -> bool {
+    /// Whether `ch` starts a multi-key sequence a plugin bound in `mode`.
+    pub fn is_binding_prefix(&self, ch: char, mode: &Mode) -> bool {
         self.lua.app_data_ref::<Registry>().is_some_and(|r| {
             r.bindings.iter().any(|b| {
-                b.keys.len() > ch.len_utf8()
+                b.fires_in(mode)
+                    && b.keys.len() > ch.len_utf8()
                     && b.keys.starts_with(ch)
                     && !crate::input::keymap::is_named_key(&b.keys)
             })

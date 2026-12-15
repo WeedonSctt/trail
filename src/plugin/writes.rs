@@ -29,6 +29,18 @@ pub(crate) fn command_spec(value: Value, what: &str) -> mlua::Result<CommandSpec
     }
 }
 
+/// Reads one path, or an array of them.
+fn path_list(value: Value, what: &str) -> mlua::Result<Vec<String>> {
+    match value {
+        Value::String(s) => Ok(vec![s.to_str()?.to_owned()]),
+        Value::Table(t) => t.sequence_values::<String>().collect(),
+        other => Err(mlua::Error::RuntimeError(format!(
+            "{what} takes a path or a table of paths, not {}",
+            other.type_name()
+        ))),
+    }
+}
+
 /// Coerces a config value a plugin passed to the string `:set` parses.
 fn value_text(value: Value) -> mlua::Result<String> {
     match value {
@@ -113,6 +125,36 @@ pub(crate) fn install_writes(lua: &Lua, trail: &Table) -> mlua::Result<()> {
         lua.create_function(|lua, text: Option<String>| {
             let text = text.filter(|t| !t.trim().is_empty());
             push(lua, PluginRequest::SetStatus(text))
+        })?,
+    )?;
+
+    trail.set(
+        "mark",
+        lua.create_function(|lua, paths: Value| {
+            push(lua, PluginRequest::Mark(path_list(paths, "mark")?))
+        })?,
+    )?;
+    trail.set(
+        "unmark",
+        lua.create_function(|lua, paths: Value| {
+            push(lua, PluginRequest::Unmark(path_list(paths, "unmark")?))
+        })?,
+    )?;
+    trail.set(
+        "marks_used",
+        lua.create_function(|lua, paths: Value| {
+            let paths = path_list(paths, "marks_used")?;
+            push(lua, PluginRequest::MarksUsed(paths))
+        })?,
+    )?;
+    trail.set(
+        "clear_marks",
+        lua.create_function(|lua, ()| push(lua, PluginRequest::ClearMarks))?,
+    )?;
+    trail.set(
+        "rename",
+        lua.create_function(|lua, (path, new_name): (String, String)| {
+            push(lua, PluginRequest::Rename { path, new_name })
         })?,
     )?;
 

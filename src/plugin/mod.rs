@@ -12,6 +12,7 @@
 //! - [`read`] — the read surface, built from `&AppState` on demand.
 //! - [`request`] — what a plugin can ask for.
 //! - [`host`] — applying those requests after the call returns.
+//! - `files` — the requests that name files: marks and renames.
 //! - [`jobs`] — commands running in the background for plugins.
 //! - [`previewer`] — declarative, command-backed preview providers.
 //!
@@ -20,6 +21,7 @@
 
 pub mod api;
 pub mod bookmarks;
+pub(crate) mod files;
 pub mod host;
 pub mod jobs;
 pub mod lua_api;

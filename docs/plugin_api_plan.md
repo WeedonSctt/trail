@@ -8,7 +8,7 @@ against v1.9.1 and replayed onto v1.15.1 with only the changes needed to compile
 nothing about marks, background transfers, command results, the terminal panel or anything
 else Trail gained in between. The **second layer**, designed here on 2026-12-15 and not built
 yet, brings the API up to v1.15.1. Anything marked **planned** belongs to it; everything else
-exists on the branch. §10 gives the build order; its step 0 is done.
+exists on the branch. §10 gives the build order; its steps 0 and 1 are done.
 
 User-facing reference: [`plugin_guide.md`](plugin_guide.md). Triage entry:
 [`upcoming_features.md`](upcoming_features.md) §2.14.
@@ -169,10 +169,10 @@ Two ways, both inside `plugin::host::settle`, so a hook never runs in the middle
 piece of Trail's work:
 
 - **State that can be compared** (directory, selection, marks, tabs, terminal panel): `settle`
-  compares it with what plugins were last told. `host::announce` does this for the directory
-  and the selection; the rest are planned. One rule covers every way the state can change,
-  including ones added later. `MarkSet` will need a revision counter so the comparison does
-  not copy the set.
+  compares it with what plugins were last told. `host::announce` does this for the directory,
+  selection and marks; the rest are planned. One rule covers every way the state can change,
+  including ones added later. Marks are compared only when a plugin listens, and copied only
+  when they differ.
 - **Things that happen once** (a command ended, a transfer ended), **planned**: `actions::report_run` and
   `transfer::finish` push an event onto a small queue in `AppState`, which `settle` delivers.
   Nothing is pushed when no plugin listens.
@@ -189,7 +189,7 @@ piece of Trail's work:
 | `trail.on_enter_dir(fn)` | a directory is entered | `path`, `dir` (the `trail.cwd()` table) |
 | `trail.on_fs_change(fn)` **(new)** | the watcher reports a change in the current directory | `path` |
 | `trail.on(event, fn)` **(new)** | alias: `"select"`, `"enter_dir"`, `"fs_change"` | as above |
-| `trail.on_marks_change(fn)` **planned** | entries are marked or unmarked, however it happened | `{ count, added, removed }`, the last two as path arrays |
+| `trail.on_marks_change(fn)` | entries are marked or unmarked, however it happened | `{ count, added, removed }`, the last two as path arrays |
 | `trail.on_transfer(fn)` **planned** | a copy or move ends, the user's or a plugin's | the transfer result (§4.10) |
 | `trail.on_run(fn)` **planned** | a `!`, `:git` or labelled `trail.run` command ends | the run result (§4.11) |
 | `trail.on_tab_change(fn)` **planned** | the active tab, or the number of tabs, changes | the `trail.tabs()` table |
@@ -198,8 +198,8 @@ piece of Trail's work:
 
 Hooks run in load order (`[plugins] enabled` order), which is a promise.
 
-Every planned event also has its name in `trail.on`: `"marks_change"`, `"transfer"`, `"run"`,
-`"tab_change"`, `"terminal"`, `"quit"`.
+Each also has its name in `trail.on`: `"marks_change"`, and for the planned ones `"transfer"`,
+`"run"`, `"tab_change"`, `"terminal"` and `"quit"`.
 
 ### 4.2 Reads — inside a hook, action, or job callback
 
@@ -212,7 +212,7 @@ Every planned event also has its name in `trail.on`: `"marks_change"`, `"transfe
 | `trail.tabs()` | `{ count, active }` (1-based); **planned:** `list` (§4.14) |
 | `trail.mode()` | `"navigation"`, `"search"`, `"command"`, `"visual"` or `"tabs"` |
 | `trail.version()` | Trail's version — available everywhere, including at load time |
-| `trail.marks()`, `trail.targets()` **planned** | §4.9 |
+| `trail.marks()`, `trail.targets()` | §4.9 |
 | `trail.transfers()` **planned** | §4.10 |
 | `trail.last_run()` **planned** | §4.11 |
 | `trail.bookmarks()`, `trail.resolve(path)`, `trail.history()` **planned** | §4.12 |
@@ -222,8 +222,7 @@ Every planned event also has its name in `trail.on`: `"marks_change"`, `"transfe
 A plugin that wants to run on an older Trail checks for the function itself:
 `if trail.marks then … end`. There is no separate API version number to keep in step.
 
-An **entry table** is `{ path, name, kind, hidden, size, modified, git, is_text }`, plus
-`marked` (boolean, **planned**):
+An **entry table** is `{ path, name, kind, hidden, size, modified, git, is_text, marked }`:
 `kind` is `"file"`, `"dir"` or `"symlink"`; `size` is `nil` for a directory (its byte
 length describes its record, not its contents — the same rule as the details column);
 `modified` is Unix seconds, for `os.date`; `git` is `nil` until the git worker reports;
@@ -248,7 +247,7 @@ length describes its record, not its contents — the same rule as the details c
 | `trail.run(cmd, opts?)` | suspend Trail and run a command in the terminal, as `!`; `cmd` is a string (through `[general] shell`) or an argv table; `opts.pause` overrides `shell_pause` |
 | `trail.notify(msg)`, `trail.error(msg)` | the status bar and the log |
 | `trail.set_status(text)` **(new)** | a persistent segment in the status bar; `nil` clears it. Each plugin has its own, shown in load order |
-| `trail.rename(path, new_name)` **planned** | rename a named entry, which `:rename` cannot: it takes only the selection. Never overwrites. A mark on the entry follows it to the new name |
+| `trail.rename(path, new_name)` | rename a named entry, which `:rename` cannot: it takes only the selection. Never overwrites. A mark on the entry follows it to the new name |
 
 **Planned:** `trail.command("!cargo test")` works too. "As if typed" ought to include `!`, and
 today it is parsed as a `:` command and refused.
@@ -278,8 +277,6 @@ Binds a Navigation Mode key or sequence to a registered action: `trail.bind("gv"
 keymap (defaults included) is consulted first, so `trail.bind("j", …)` never fires.
 Multi-character bindings join the prefix machinery, so `gv` makes `g` wait for a second
 key exactly as `gg` does. A binding that can never fire is reported at startup.
-
-**Planned:**
 
 - **Visual mode.** `trail.bind("gz", "zip", nil, { modes = { "navigation", "visual" } })`.
   Navigation only remains the default. See §4.9 for what the action acts on.
@@ -385,7 +382,7 @@ once; the rest queue. `wait_on_exit` is built too.
 `print` writes to Trail's log. Lua's own goes to stdout, which is the screen Trail is drawing
 on (invariant 7).
 
-### 4.9 Marks and targets **planned**
+### 4.9 Marks and targets
 
 | Call | Does |
 |---|---|
@@ -410,11 +407,16 @@ end, { repeatable = true })
 Marks are shared by every tab, so `paths` can name files outside the current directory, and a
 marked file may have been deleted since. `trail.mark` refuses a path that does not exist.
 
+A rename is applied at once but the listing is read again only after the last of a run of
+them (`files::relist`), so numbering a few hundred files does not read the directory a few
+hundred times. The selection and any marks follow the renamed entry, including marks on
+things inside a renamed folder.
+
 **Visual mode.** An action bound there runs with the range available through `targets()`.
 Trail then returns to Navigation Mode without marking the range, as it does after `dd`.
 
-**The exit summary** warns about marks that were never used. Marks passed to
-`trail.transfer` count as used. For anything else the plugin does with them, such as zipping,
+**The exit summary** warns about marks that were never used. Marks on a renamed entry count
+as used, and those passed to `trail.transfer` will. For anything else the plugin does with them, such as zipping,
 `trail.marks_used(paths)` says so.
 
 ### 4.10 Copies and moves **planned**
@@ -747,7 +749,7 @@ them from step 0 on.
 | Step | What | Why here |
 |---|---|---|
 | 0, **done** | §3.4 to §3.6, and the faults in §7 | changes behaviour, so it comes before a release; everything after needs the cause and the holding rule |
-| 1 | Marks, `targets`, visual bindings, `@`, `rename` (§4.5, §4.9) | the most useful step: plugins that work on many files |
+| 1, **done** | Marks, `targets`, visual bindings, `@`, `rename` (§4.5, §4.9) | the most useful step: plugins that work on many files |
 | 2 | Transfers (§4.10), command results (§4.11) | the two one-off events share §3.7's queue |
 | 3 | Long jobs (§4.7) | splits the progress bar, which step 2 has just put in front of plugins |
 | 4 | Bookmarks and jumps, tabs, settings (§4.12, §4.14, §4.15) | small, and independent of each other |

@@ -83,6 +83,21 @@ pub enum PluginRequest {
         /// The value, spelled as `:set` takes it.
         value: String,
     },
+    /// Mark entries, by path.
+    Mark(Vec<String>),
+    /// Unmark entries, by path.
+    Unmark(Vec<String>),
+    /// Unmark everything.
+    ClearMarks,
+    /// Count marks as used, for the exit summary.
+    MarksUsed(Vec<String>),
+    /// Rename one entry within its directory.
+    Rename {
+        /// The entry.
+        path: String,
+        /// Its new name, not a path.
+        new_name: String,
+    },
     /// Run a Trail command line, as if typed after `:`.
     Command(String),
     /// Open a tab, at this path or at the current directory.

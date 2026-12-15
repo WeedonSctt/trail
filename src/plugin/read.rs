@@ -6,6 +6,7 @@
 //! plugin asks for it. Field meanings are documented for plugin authors in
 //! `docs/plugin_guide.md`; `docs/plugin_api_plan.md` §4.2 has the reasoning.
 
+use std::path::PathBuf;
 use std::time::UNIX_EPOCH;
 
 use mlua::{Lua, Table, Value};
@@ -18,7 +19,11 @@ use crate::pathfmt;
 ///
 /// `size` is `nil` for a directory: its byte length describes its directory
 /// record rather than its contents, the rule the details column follows too.
-pub fn entry_table<'lua>(lua: &'lua Lua, entry: &Entry) -> mlua::Result<Table<'lua>> {
+pub fn entry_table<'lua>(
+    lua: &'lua Lua,
+    state: &AppState,
+    entry: &Entry,
+) -> mlua::Result<Table<'lua>> {
     let t = lua.create_table()?;
     t.set("path", pathfmt::display(&entry.path))?;
     t.set("name", entry.file_name.as_str())?;
@@ -44,6 +49,7 @@ pub fn entry_table<'lua>(lua: &'lua Lua, entry: &Entry) -> mlua::Result<Table<'l
     }
     t.set("git", entry.git_status.as_ref().and_then(git_label))?;
     t.set("is_text", entry.is_text)?;
+    t.set("marked", state.marks.contains(&entry.path))?;
     Ok(t)
 }
 
@@ -64,7 +70,7 @@ fn git_label(status: &GitFileStatus) -> Option<&'static str> {
 pub fn selection<'lua>(lua: &'lua Lua, state: &AppState) -> mlua::Result<Option<Table<'lua>>> {
     state
         .selected_entry()
-        .map(|entry| entry_table(lua, entry))
+        .map(|entry| entry_table(lua, state, entry))
         .transpose()
 }
 
@@ -76,7 +82,7 @@ pub fn selection<'lua>(lua: &'lua Lua, state: &AppState) -> mlua::Result<Option<
 pub fn entries<'lua>(lua: &'lua Lua, state: &AppState) -> mlua::Result<Table<'lua>> {
     let list = lua.create_table()?;
     for (_, entry) in state.filtered_entries() {
-        list.push(entry_table(lua, entry)?)?;
+        list.push(entry_table(lua, state, entry)?)?;
     }
     Ok(list)
 }
@@ -117,6 +123,38 @@ pub fn mode(state: &AppState) -> &'static str {
         Mode::Visual { .. } => "visual",
         Mode::Tabs { .. } => "tabs",
     }
+}
+
+/// `paths` as a plugin sees paths.
+pub(crate) fn display_all<'a>(paths: impl IntoIterator<Item = &'a PathBuf>) -> Vec<String> {
+    paths.into_iter().map(|p| pathfmt::display(p)).collect()
+}
+
+/// `trail.marks()`: the marked paths, in path order.
+pub fn marks(state: &AppState) -> Vec<String> {
+    display_all(state.marks.paths())
+}
+
+/// `trail.targets()`: what an operation should act on now, as
+/// `{ source, paths }`.
+///
+/// The order `dd` follows, most specific first: the visual range, then the
+/// marks, then the selection.
+pub fn targets<'lua>(lua: &'lua Lua, state: &AppState) -> mlua::Result<Table<'lua>> {
+    let (source, paths) = if matches!(state.mode, Mode::Visual { .. }) {
+        let range = crate::app::marks::visual_paths(state);
+        ("visual", display_all(&range))
+    } else if !state.marks.is_empty() {
+        ("marks", marks(state))
+    } else if let Some(entry) = state.selected_entry() {
+        ("selection", vec![pathfmt::display(&entry.path)])
+    } else {
+        ("none", Vec::new())
+    };
+    let t = lua.create_table()?;
+    t.set("source", source)?;
+    t.set("paths", paths)?;
+    Ok(t)
 }
 
 /// The sections a bare key is looked up in, in order.

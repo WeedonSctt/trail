@@ -445,10 +445,10 @@ trail.bind("zz", "zap", "arg")
     let second = trail::input::dispatch(key('z'), &state, &mut ctx);
     assert_eq!(
         second,
-        Some(Action::ExecuteCommand(ParsedCommand::Plugin {
+        Some(Action::RunPlugin {
             name: "zap".to_owned(),
             arg: "arg".to_owned(),
-        }))
+        })
     );
 }
 
@@ -841,6 +841,220 @@ trail.register_action("v", function() print("x"); return trail.version() end)
     assert_eq!(notice(&state), trail::version::VERSION);
 }
 
+// ── Marks, targets and renames ────────────────────────────────────────────────
+
+/// Presses `keys` in whatever mode `state` is in, as the event loop would.
+fn press(state: &mut AppState, tx: &mpsc::Sender<WorkerMsg>, keys: &str) {
+    let mut ctx = trail::input::InputCtx::default();
+    for ch in keys.chars() {
+        let action = trail::input::dispatch(key(ch), state, &mut ctx);
+        let prefix = matches!(action, Some(Action::SetPendingNavKey(_)));
+        if let Some(action) = action {
+            actions::apply(action, state).unwrap();
+        }
+        if !prefix {
+            state.pending_nav_key = None;
+        }
+        settle(state, tx);
+    }
+}
+
+fn marked(state: &AppState) -> Vec<String> {
+    state
+        .marks
+        .paths()
+        .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+        .collect()
+}
+
+fn mark(state: &mut AppState, name: &str) {
+    let path = state.cwd.join(name);
+    state.marks.toggle(&path);
+}
+
+const SHOW_TARGETS: &str = r#"
+trail.register_action("show", function()
+    local t = trail.targets()
+    local names = {}
+    for _, p in ipairs(t.paths) do table.insert(names, p:match("[^/\\]+$")) end
+    return t.source .. ":" .. table.concat(names, ",")
+end, { repeatable = true })
+trail.bind("gx", "show", nil, { modes = { "navigation", "visual" } })
+trail.register_action("plain", function() return "plain" end)
+trail.bind("gp", "plain")
+"#;
+
+#[test]
+fn targets_are_the_range_then_the_marks_then_the_selection() {
+    let dir = fixture();
+    let (tx, _rx) = workers::channel();
+    let mut state = with_plugin(dir.path(), SHOW_TARGETS);
+    select(&mut state, "alpha.txt");
+    press(&mut state, &tx, "gx");
+    assert_eq!(notice(&state), "selection:alpha.txt");
+
+    mark(&mut state, "gamma.md");
+    press(&mut state, &tx, "gx");
+    assert_eq!(notice(&state), "marks:gamma.md");
+
+    press(&mut state, &tx, "vjgx");
+    assert_eq!(notice(&state), "visual:alpha.txt,beta.txt");
+    assert_eq!(state.mode, trail::app::mode::Mode::Navigation);
+    assert_eq!(marked(&state), ["gamma.md"], "the range is not marked");
+}
+
+#[test]
+fn a_key_bound_for_navigation_does_nothing_in_visual_mode() {
+    let dir = fixture();
+    let (tx, _rx) = workers::channel();
+    let mut state = with_plugin(dir.path(), SHOW_TARGETS);
+    press(&mut state, &tx, "vgp");
+    assert_eq!(notice(&state), "");
+    assert!(matches!(state.mode, trail::app::mode::Mode::Visual { .. }));
+}
+
+#[test]
+fn at_repeats_a_plugin_key_only_if_the_plugin_asked() {
+    let dir = fixture();
+    let (tx, _rx) = workers::channel();
+    let mut state = with_plugin(dir.path(), SHOW_TARGETS);
+    select(&mut state, "alpha.txt");
+    press(&mut state, &tx, "gx");
+    press(&mut state, &tx, "gp");
+    assert_eq!(notice(&state), "plain");
+    press(&mut state, &tx, "j@");
+    assert_eq!(notice(&state), "selection:beta.txt");
+}
+
+#[test]
+fn marks_are_set_read_and_announced() {
+    let dir = fixture();
+    let (tx, _rx) = workers::channel();
+    let mut state = with_plugin(
+        dir.path(),
+        r#"
+trail.register_action("mark", function() trail.mark({ "alpha.txt", "beta.txt" }) end)
+trail.register_action("unmark", function() trail.unmark("alpha.txt") end)
+trail.register_action("clear", function() trail.clear_marks() end)
+trail.register_action("bad", function() trail.mark("nope") end)
+trail.register_action("read", function()
+    local n = 0
+    for _, e in ipairs(trail.entries()) do if e.marked then n = n + 1 end end
+    return #trail.marks() .. "/" .. n
+end)
+trail.on_marks_change(function(c)
+    trail.set_status(c.count .. " +" .. #c.added .. " -" .. #c.removed)
+end)
+"#,
+    );
+    run_action(&mut state, &tx, "mark", "");
+    assert_eq!(marked(&state), ["alpha.txt", "beta.txt"]);
+    assert_eq!(status(&state).as_deref(), Some("2 +2 -0"));
+    run_action(&mut state, &tx, "read", "");
+    assert_eq!(notice(&state), "2/2");
+    run_action(&mut state, &tx, "unmark", "");
+    assert_eq!(status(&state).as_deref(), Some("1 +0 -1"));
+    // The user's own marks are announced too.
+    select(&mut state, "gamma.md");
+    press(&mut state, &tx, " ");
+    assert_eq!(status(&state).as_deref(), Some("2 +1 -0"));
+    run_action(&mut state, &tx, "bad", "");
+    assert!(notice(&state).contains("does not exist"));
+    run_action(&mut state, &tx, "clear", "");
+    assert!(state.marks.is_empty());
+}
+
+#[test]
+fn a_rename_keeps_the_mark_and_the_selection_and_never_overwrites() {
+    let dir = fixture();
+    let (tx, _rx) = workers::channel();
+    let mut state = with_plugin(
+        dir.path(),
+        r#"
+trail.register_action("go", function()
+    trail.rename("alpha.txt", "zulu.txt")
+    trail.rename("beta.txt", "gamma.md")
+end)
+"#,
+    );
+    mark(&mut state, "alpha.txt");
+    select(&mut state, "alpha.txt");
+    run_action(&mut state, &tx, "go", "");
+    assert_eq!(selected(&state), "zulu.txt");
+    assert_eq!(marked(&state), ["zulu.txt"]);
+    assert_eq!(state.stats.unused_marks(state.marks.paths()), 0);
+    assert_eq!(state.stats.renamed, 1);
+    let gamma = fs::read_to_string(dir.path().join("gamma.md")).unwrap();
+    assert_eq!(gamma, "# g");
+    assert!(dir.path().join("beta.txt").exists());
+    assert!(notice(&state).contains("rename"), "{}", notice(&state));
+}
+
+#[test]
+fn marks_inside_a_renamed_folder_follow_it() {
+    let dir = fixture();
+    fs::write(dir.path().join("sub").join("inner.txt"), "").unwrap();
+    let (tx, _rx) = workers::channel();
+    let mut state = with_plugin(
+        dir.path(),
+        r#"trail.register_action("go", function() trail.rename("sub", "renamed") end)"#,
+    );
+    let inner = state.cwd.join("sub").join("inner.txt");
+    state.marks.toggle(&inner);
+    run_action(&mut state, &tx, "go", "");
+    let expected = state.cwd.join("renamed").join("inner.txt");
+    assert!(state.marks.contains(&expected));
+    assert_eq!(state.marks.len(), 1);
+}
+
+#[test]
+fn number_files_numbers_a_range_and_renumbers_it() {
+    let dir = fixture();
+    let (tx, _rx) = workers::channel();
+    let mut state = with_plugin(
+        dir.path(),
+        include_str!("../../examples/plugins/number_files.lua"),
+    );
+    select(&mut state, "alpha.txt");
+    press(&mut state, &tx, "vjjgn");
+    for name in ["001-alpha.txt", "002-beta.txt", "003-gamma.md"] {
+        assert!(dir.path().join(name).exists(), "{name}: {}", notice(&state));
+    }
+    select(&mut state, "002-beta.txt");
+    run_action(&mut state, &tx, "number_files", "10");
+    assert!(dir.path().join("010-beta.txt").exists());
+}
+
+#[tokio::test]
+async fn zip_targets_makes_an_archive_and_leaves_an_existing_one_alone() {
+    let dir = fixture();
+    let (tx, mut rx) = workers::channel();
+    let mut state = with_plugin(
+        dir.path(),
+        include_str!("../../examples/plugins/zip_targets.lua"),
+    );
+    mark(&mut state, "alpha.txt");
+    mark(&mut state, "beta.txt");
+    run_action(&mut state, &tx, "zip", "out");
+    let msg = tokio::time::timeout(Duration::from_secs(20), rx.recv())
+        .await
+        .expect("tar finishes")
+        .expect("a message arrives");
+    workers::merge(msg, &mut state);
+    settle(&mut state, &tx);
+    assert!(notice(&state).contains("2 added"), "{}", notice(&state));
+    assert_eq!(state.stats.unused_marks(state.marks.paths()), 0);
+    let archive = if cfg!(windows) {
+        "out.zip"
+    } else {
+        "out.tar.gz"
+    };
+    assert!(fs::metadata(dir.path().join(archive)).unwrap().len() > 0);
+
+    run_action(&mut state, &tx, "zip", "out");
+    assert!(notice(&state).contains("already exists"));
+}
+
 // ── Shipped plugins ───────────────────────────────────────────────────────────
 
 /// Every example in `examples/plugins/` and the built-in bookmarks plugin must
@@ -868,6 +1082,14 @@ fn the_shipped_plugins_load() {
         (
             "jump_back",
             include_str!("../../examples/plugins/jump_back.lua"),
+        ),
+        (
+            "zip_targets",
+            include_str!("../../examples/plugins/zip_targets.lua"),
+        ),
+        (
+            "number_files",
+            include_str!("../../examples/plugins/number_files.lua"),
         ),
     ];
     // All of them at once, as a user enabling every example would: they must

@@ -25,6 +25,7 @@ use crate::actions::{self, shell_exec, Action};
 use crate::app::mode::Mode;
 use crate::app::state::AppState;
 use crate::input::command_parser::{self, ParsedCommand};
+use crate::plugin::files::{self, Relist};
 use crate::plugin::jobs::{JobSpec, Jobs};
 use crate::plugin::request::{Cause, CommandSpec, PluginRequest, QueuedRequest};
 use crate::terminal::TermCommand;
@@ -62,6 +63,10 @@ pub struct HostState {
     announced_dir: Option<PathBuf>,
     /// The entry plugins were last told was selected.
     announced_entry: Option<PathBuf>,
+    /// The marks plugins were last told about.
+    announced_marks: Vec<PathBuf>,
+    /// What renames have left to do to the listing.
+    pub(crate) relist: Relist,
     /// Requests waiting until the user has finished what they are doing.
     held: Vec<Held>,
     /// Terminal commands waiting behind `AppState::pending_external`.
@@ -111,9 +116,14 @@ pub fn settle(
                 hold(state, queued);
                 continue;
             }
+            // Anything but another rename may look at the listing.
+            if !matches!(queued.request, PluginRequest::Rename { .. }) {
+                files::relist(state);
+            }
             visible |= changes_view(&queued.request);
             apply(queued, state, worker_tx);
         }
+        files::relist(state);
         if visible || before != (state.selected, state.cwd.clone()) {
             refresh(state);
         }
@@ -129,8 +139,8 @@ pub fn settle(
     }
 }
 
-/// Fires `on_enter_dir` and `on_select` if the directory or the selected entry
-/// changed since plugins were last told.
+/// Fires `on_enter_dir`, `on_select` and `on_marks_change` for whatever changed
+/// since plugins were last told.
 ///
 /// Comparing here, rather than firing from each thing that can change them,
 /// covers every way of moving — `l`, `h`, `u`, `:jump`, a tab switch, a search,
@@ -153,6 +163,33 @@ fn announce(state: &mut AppState) {
         if let (Some(engine), Some(entry)) = (&state.plugin_engine, &entry) {
             engine.fire_on_select(state, entry);
         }
+    }
+    announce_marks(state);
+}
+
+/// Fires `on_marks_change` if entries were marked or unmarked.
+fn announce_marks(state: &mut AppState) {
+    let listening = state
+        .plugin_engine
+        .as_ref()
+        .is_some_and(|e| e.has_marks_hooks());
+    if !listening || state.marks.paths().eq(&state.plugins.announced_marks) {
+        return;
+    }
+    let now: Vec<PathBuf> = state.marks.paths().cloned().collect();
+    let before = std::mem::replace(&mut state.plugins.announced_marks, now);
+    // Both lists are in path order, as the mark set is.
+    let without = |these: &[PathBuf], those: &[PathBuf]| -> Vec<PathBuf> {
+        these
+            .iter()
+            .filter(|p| those.binary_search(p).is_err())
+            .cloned()
+            .collect()
+    };
+    let now = &state.plugins.announced_marks;
+    let (added, removed) = (without(now, &before), without(&before, now));
+    if let Some(engine) = &state.plugin_engine {
+        engine.fire_on_marks_change(state, &added, &removed);
     }
 }
 
@@ -181,6 +218,7 @@ fn must_wait(request: &PluginRequest) -> bool {
             | PluginRequest::Error(_)
             | PluginRequest::SetStatus(_)
             | PluginRequest::Yank(_)
+            | PluginRequest::MarksUsed(_)
             | PluginRequest::Spawn { .. }
     )
 }
@@ -188,17 +226,25 @@ fn must_wait(request: &PluginRequest) -> bool {
 /// Whether a request means "here": it depends on the directory or the
 /// selection the plugin saw, so it is wrong once either has changed.
 fn means_here(request: &PluginRequest) -> bool {
-    matches!(
-        request,
-        PluginRequest::Select(_)
-            | PluginRequest::Move(_)
-            | PluginRequest::GoParent
-            | PluginRequest::Back
-            | PluginRequest::Forward
-            | PluginRequest::Command(_)
-            | PluginRequest::Run { .. }
-            | PluginRequest::CloseTab
-    )
+    let relative = |p: &str| !Path::new(p).is_absolute();
+    match request {
+        PluginRequest::Navigate(path) | PluginRequest::OpenTab(Some(path)) => !path.is_absolute(),
+        PluginRequest::Mark(paths) | PluginRequest::Unmark(paths) => {
+            paths.iter().any(|p| relative(p))
+        }
+        PluginRequest::Rename { path, .. } => relative(path),
+        other => matches!(
+            other,
+            PluginRequest::Select(_)
+                | PluginRequest::Move(_)
+                | PluginRequest::GoParent
+                | PluginRequest::Back
+                | PluginRequest::Forward
+                | PluginRequest::Command(_)
+                | PluginRequest::Run { .. }
+                | PluginRequest::CloseTab
+        ),
+    }
 }
 
 /// Keeps `queued` until the user has finished what they are doing.
@@ -368,6 +414,16 @@ fn apply_request(queued: QueuedRequest, state: &mut AppState, worker_tx: &mpsc::
             }
         }
         PluginRequest::Yank(text) => actions::record_yank(state, Ok(text)),
+        PluginRequest::Mark(paths) => files::mark(state, plugin, &paths),
+        PluginRequest::Unmark(paths) => files::unmark(state, &paths),
+        PluginRequest::ClearMarks => {
+            state.marks.clear();
+            state.dirty = true;
+        }
+        PluginRequest::MarksUsed(paths) => files::marks_used(state, &paths),
+        PluginRequest::Rename { path, new_name } => {
+            files::rename(state, plugin, &path, &new_name);
+        }
         PluginRequest::SetConfig { key, value } => set_config(state, plugin, &key, &value),
         PluginRequest::Command(line) => match command_parser::parse(&line, false) {
             Ok(command) => run_command(state, plugin, cause, command),
@@ -481,7 +537,7 @@ fn run(state: &mut AppState, plugin: &str, action: Action) {
 /// Lexically rather than through the filesystem: a plugin's `navigate("..")`
 /// should land where the user would by pressing `h`, not wherever a symlink
 /// in between points.
-fn resolve(cwd: &Path, path: &Path) -> PathBuf {
+pub(crate) fn resolve(cwd: &Path, path: &Path) -> PathBuf {
     use std::path::Component;
     let joined = if path.is_absolute() {
         path.to_owned()

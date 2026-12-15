@@ -64,6 +64,7 @@ waits on a process or the disk**: it runs off the UI thread and is not budgeted.
 trail.on_select(function(path, entry) ... end)     -- the selection changed
 trail.on_enter_dir(function(path, dir) ... end)    -- the current directory changed
 trail.on_fs_change(function(path) ... end)         -- files changed in the current directory
+trail.on_marks_change(function(change) ... end)    -- entries were marked or unmarked
 trail.on("select", fn)                             -- the same, by name
 ```
 
@@ -75,6 +76,10 @@ trail.on("select", fn)                             -- the same, by name
   Trail starts in. `dir` is the [`trail.cwd()`](#reads) table.
 - `on_fs_change` fires after Trail re-reads the listing because something on disk
   changed.
+
+- `on_marks_change` fires however the marks changed, by the user or a plugin. `change` is
+  `{ count, added, removed }`: how many are marked now, and the paths that were added and
+  removed.
 
 An error in a hook is shown in the status bar as `plugin <name>: <event>: <error>`.
 
@@ -98,6 +103,15 @@ the outcome:
 
 `:plugin ` followed by Tab completes action names.
 
+```lua
+trail.register_action("zip", fn, { repeatable = true })
+```
+
+`repeatable` lets `@` repeat the action after a key ran it. Use it for actions that do something
+to files. Leave it out for those that only move around or show something, or they would replace
+the `dd` the user meant to repeat. An action typed as `:plugin name` is repeated either way,
+like any typed command.
+
 ---
 
 ## 4. Keys
@@ -108,7 +122,16 @@ trail.bind("ctrl-g", "git_log", "--oneline") -- a named key, with an argument fo
 ```
 
 Keys use the `[keymap]` spelling: one or two characters, or a key name (`enter`,
-`ctrl-x`, `shift-end`, …). Navigation Mode only.
+`ctrl-x`, `shift-end`, …).
+
+A key works in Navigation Mode. To have it work while the user is selecting a range too:
+
+```lua
+trail.bind("gz", "zip", nil, { modes = { "navigation", "visual" } })
+```
+
+In visual mode the action gets the range from [`trail.targets()`](#marks-and-targets), and
+visual mode ends when it returns, without marking the range, as it does after `dd`.
 
 **A plugin can claim keys Trail does not use; it cannot take one over.** Trail's own
 keymap is consulted first, so `trail.bind("j", …)` never fires. A two-key binding joins
@@ -117,7 +140,7 @@ Trail uses the key, or because the action does not exist — is reported at star
 
 Free in the default keymap: `a`, `b`, `c`, `e`, `f`, `i`, `n`, `r`, `w`, `x`, `z`, every
 capital except `G`, `J`, `K`, `R` and `U`, and any `g` sequence other than `gg`.
-(The built-in `bookmarks` plugin takes `b`; the examples take `gs`, `gv`, `gV` and `g-`.)
+(The built-in `bookmarks` plugin takes `b`; the examples take `gs`, `gv`, `gV`, `gz`, `gn` and `g-`.)
 
 ### Plugins written for Trail before 1.10
 
@@ -143,6 +166,19 @@ file, where there is nothing to read yet.
 | `trail.mode()` | `"navigation"`, `"search"`, `"command"`, `"visual"` (selecting a range with `v`) or `"tabs"` (the tab panel has the keyboard) |
 | `trail.version()` | Trail's version, e.g. `"1.10.0"` — available everywhere |
 
+### Marks and targets
+
+| Call | Returns |
+|---|---|
+| `trail.targets()` | `{ source, paths }`: what an operation should act on now |
+| `trail.marks()` | the marked paths, in path order |
+
+**Use `targets()` for any action that works on files.** It follows the rule `dd` follows: the
+range in visual mode, else the marks, else the selection. `source` says which: `"visual"`,
+`"marks"`, `"selection"`, or `"none"` in an empty directory. Marks are shared by every tab and
+outlive navigation, so the paths may be in other directories, and a marked file may have been
+deleted since.
+
 ### Entry tables
 
 | Field | |
@@ -155,6 +191,7 @@ file, where there is nothing to read yet.
 | `modified` | Unix seconds, for `os.date` |
 | `git` | `"modified"`, `"added"`, `"deleted"`, `"renamed"`, `"untracked"`, or `nil` for clean or not yet known |
 | `is_text` | `true`/`false` once Trail has previewed the file, `nil` before |
+| `marked` | boolean |
 
 ---
 
@@ -170,6 +207,10 @@ made them. Reading after writing in the same call sees the old state.
 | `trail.move(n)` | move the selection `n` rows; negative is up |
 | `trail.go_parent()`, `trail.back()`, `trail.forward()` | as `h`, `u`, `Ctrl-r` |
 | `trail.refresh()` | re-read the listing |
+| `trail.mark(paths)`, `trail.unmark(paths)` | mark or unmark one path or a table of them. A path that does not exist is not marked, and is reported |
+| `trail.clear_marks()` | unmark everything |
+| `trail.marks_used(paths)` | say your plugin did something with these, so the exit summary does not list them as marks never used |
+| `trail.rename(path, new_name)` | rename one entry. Never overwrites: a name already taken is reported. A mark on it follows to the new name |
 | `trail.set_sort{ by = "size", reverse = true, dirs_first = false }` | the current tab's order; leave out what should not change |
 | `trail.set_hidden(true)` | show or hide hidden files |
 | `trail.yank(text)` | copy to the clipboard |
@@ -187,7 +228,8 @@ safer whenever an argument is a path that may contain spaces.
 
 `trail.command` is how a plugin changes files through Trail: `mkdir`, `touch`,
 `rename`, `mv`, `cp` behave exactly as typed, report the same way, and refresh the
-listing. There is no `trail.delete` — deleting through Trail means its confirmation
+listing. As typed, `rename` acts on the selection, and `mv` and `cp` on the marks when there
+are any. To rename a file you name, use `trail.rename`. There is no `trail.delete` — deleting through Trail means its confirmation
 prompt, and a plugin cannot raise that on your behalf.
 
 A plugin cannot change the mode, the search query or the preview contents, and cannot
@@ -198,11 +240,11 @@ press keys for you.
 If the user is in the middle of something — answering a delete prompt, typing a search or a
 `:` command, selecting a range, or using the tab panel — a write waits until they are done.
 Otherwise a background job that moved the selection could change what their `y` deletes.
-Messages, `set_status`, `yank` and `spawn` never wait.
+Messages, `set_status`, `yank`, `marks_used` and `spawn` never wait.
 
 A waiting write that depends on where the user is (`select`, `move`, `go_parent`, `back`,
 `forward`, `command`, `run`, `close_tab`) is dropped if they have moved to another entry or
-directory by then.
+directory by then, and so is any write given a relative path.
 
 ### What needs a key press
 
@@ -282,6 +324,8 @@ add its name to `[plugins] enabled`.
 | `git_line.lua` | the last commit for the selected file in the status bar — `spawn` with a stale-result check |
 | `open_in_editor.lua` | `gv` / `gV` open the selection or directory in VS Code — binding keys, background launch |
 | `json_preview.lua` | pretty-printed JSON — a previewer |
+| `zip_targets.lua` | `gz` archives the range, the marks or the selection — `targets`, a visual mode key, `@` |
+| `number_files.lua` | `gn` renames them `001-…`, `002-…` — `trail.rename` |
 | `jump_back.lua` | `g-` toggles between the last two directories — plugin state across events |
 
 The built-in `bookmarks` plugin binds `b` to bookmark the current directory.

@@ -110,6 +110,14 @@ pub enum Action {
     // ── Filesystem mutations (Phase 3) ────────────────────────────────────
     /// Execute a validated, parsed command (dispatched after Command Mode submit).
     ExecuteCommand(ParsedCommand),
+    /// Run a plugin's action from a key it bound. Unlike typing `:plugin`, `@`
+    /// repeats it only if the plugin asked for that.
+    RunPlugin {
+        /// The action's registered name.
+        name: String,
+        /// The argument the binding gives it.
+        arg: String,
+    },
     /// Copy the absolute path of the selected entry to the yank buffer.
     CopyAbsPath,
     /// Copy the relative path of the selected entry to the yank buffer.
@@ -210,7 +218,7 @@ pub enum Action {
 /// What `@` repeats: the last file operation, typed or pressed.
 ///
 /// Only operations are recorded — commands and the keys that change files
-/// (`dd`, `pp`, `pm`). Moving, marking and yanking are not, so `j` between a
+/// (`dd`, `pp`, `pm`, and a plugin's if it asks). Moving, marking and yanking are not, so `j` between a
 /// `dd` and an `@` does not replace the `dd`; it is what makes `dd`, `j`, `@`
 /// work the way Vim's `.` does.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -582,6 +590,24 @@ pub fn apply(action: Action, state: &mut AppState) -> Result<(), StateError> {
         // ── Filesystem command execution ──────────────────────────────────────
         Action::ExecuteCommand(cmd) => {
             execute_parsed_command(cmd, state)?;
+        }
+
+        Action::RunPlugin { name, arg } => {
+            run_plugin_action(state, &name, &arg);
+            // The action has had its range, so visual mode ends, as after `dd`.
+            // What it asked for is applied afterwards, in Navigation Mode.
+            if matches!(state.mode, Mode::Visual { .. }) {
+                state.mode = Mode::Navigation;
+                state.dirty = true;
+            }
+            let repeatable = state
+                .plugin_engine
+                .as_ref()
+                .is_some_and(|e| e.is_repeatable(&name));
+            if repeatable {
+                let again = Action::RunPlugin { name, arg };
+                state.last_repeatable = Some(Repeatable::Key(again));
+            }
         }
 
         // ── Clipboard ─────────────────────────────────────────────────────────
@@ -1290,6 +1316,30 @@ pub(crate) fn change_setting(state: &mut AppState, key: &str, value: &str) -> Re
     Ok(())
 }
 
+/// Runs a plugin's action and reports what it returned.
+fn run_plugin_action(state: &mut AppState, name: &str, arg: &str) {
+    use crate::plugin::ActionOutcome;
+    let outcome = match &state.plugin_engine {
+        Some(engine) => engine.fire_action(state, name, arg),
+        None => ActionOutcome::NotFound,
+    };
+    // What the handler queued is applied by the event loop's plugin
+    // settle once this returns; only its own verdict is reported here.
+    match outcome {
+        ActionOutcome::Done(None) => {}
+        ActionOutcome::Done(Some(message)) => state.notify(message),
+        ActionOutcome::Failed(reason) => {
+            state.set_error(format!("plugin {name}: {reason}"));
+        }
+        ActionOutcome::NotFound if state.plugin_engine.is_none() => {
+            state.set_error(format!("plugin action '{name}' failed: no plugins loaded"));
+        }
+        ActionOutcome::NotFound => {
+            state.set_error(format!("plugin action '{name}' not found"));
+        }
+    }
+}
+
 /// Executes a [`ParsedCommand`] against `state`, performing the corresponding
 /// filesystem mutation (or surfacing a stub message for Phase-4+ commands).
 fn execute_parsed_command(cmd: ParsedCommand, state: &mut AppState) -> Result<(), StateError> {
@@ -1443,28 +1493,7 @@ fn execute_parsed_command(cmd: ParsedCommand, state: &mut AppState) -> Result<()
             }
         }
 
-        ParsedCommand::Plugin { name, arg } => {
-            use crate::plugin::ActionOutcome;
-            let outcome = match &state.plugin_engine {
-                Some(engine) => engine.fire_action(state, &name, &arg),
-                None => ActionOutcome::NotFound,
-            };
-            // What the handler queued is applied by the event loop's plugin
-            // settle once this returns; only its own verdict is reported here.
-            match outcome {
-                ActionOutcome::Done(None) => {}
-                ActionOutcome::Done(Some(message)) => state.notify(message),
-                ActionOutcome::Failed(reason) => {
-                    state.set_error(format!("plugin {name}: {reason}"));
-                }
-                ActionOutcome::NotFound if state.plugin_engine.is_none() => {
-                    state.set_error(format!("plugin action '{name}' failed: no plugins loaded"));
-                }
-                ActionOutcome::NotFound => {
-                    state.set_error(format!("plugin action '{name}' not found"));
-                }
-            }
-        }
+        ParsedCommand::Plugin { name, arg } => run_plugin_action(state, &name, &arg),
     }
 
     Ok(())

@@ -61,7 +61,7 @@ pub fn navigation(key: KeyEvent, _ctx: &mut InputCtx, state: &AppState) -> Optio
                 && state
                     .plugin_engine
                     .as_ref()
-                    .is_some_and(|e| e.is_binding_prefix(ch)) =>
+                    .is_some_and(|e| e.is_binding_prefix(ch, &state.mode)) =>
         {
             Some(Action::SetPendingNavKey(ch))
         }
@@ -69,12 +69,13 @@ pub fn navigation(key: KeyEvent, _ctx: &mut InputCtx, state: &AppState) -> Optio
     }
 }
 
-/// The action a plugin bound to `keys`, as the `:plugin` command it runs.
+/// The action a plugin bound to `keys` in the current mode.
 fn plugin_action(state: &AppState, keys: &str) -> Option<Action> {
-    let (name, arg) = state.plugin_engine.as_ref()?.binding_for(keys)?;
-    Some(Action::ExecuteCommand(
-        crate::input::command_parser::ParsedCommand::Plugin { name, arg },
-    ))
+    let (name, arg) = state
+        .plugin_engine
+        .as_ref()?
+        .binding_for(keys, &state.mode)?;
+    Some(Action::RunPlugin { name, arg })
 }
 
 /// Keys Navigation Mode handles itself when the keymap does not bind them.
@@ -143,7 +144,8 @@ fn builtin_nav_action(key: KeyEvent) -> Option<Action> {
 /// - `Space` and `v` add the range to the marks;
 /// - `h`/`l` (and the other ways of leaving the directory) add it and then go;
 /// - `Esc` abandons it, leaving the marks as they were;
-/// - `dd` deletes it, after one confirmation.
+/// - `dd` deletes it, after one confirmation;
+/// - a key a plugin bound for visual mode acts on it.
 ///
 /// Everything else is ignored: a yank or a paste in the middle of selecting is
 /// more likely a slip than a request.
@@ -164,7 +166,8 @@ pub fn visual(key: KeyEvent, ctx: &mut InputCtx, state: &AppState) -> Option<Act
         | Action::PreviewPageDown
         | Action::PreviewPageUp
         | Action::PreviewScrollTop
-        | Action::PreviewScrollBottom => Some(action),
+        | Action::PreviewScrollBottom
+        | Action::RunPlugin { .. } => Some(action),
         Action::ToggleMark | Action::EnterVisual => Some(Action::CommitVisual(None)),
         Action::GoParent
         | Action::EnterOrOpen

@@ -13,6 +13,7 @@ use std::time::Duration;
 
 use mlua::{Function, Lua, RegistryKey, Table, Value, Variadic};
 
+use crate::app::mode::Mode;
 use crate::plugin::previewer::{PreviewerRule, DEFAULT_TIMEOUT_MS};
 use crate::plugin::request::{Cause, PluginRequest, QueuedRequest};
 use crate::plugin::writes::{command_spec, install_writes};
@@ -36,6 +37,31 @@ pub struct Binding {
     pub action: String,
     /// The argument passed to the action.
     pub arg: String,
+    /// Whether it fires in Navigation Mode.
+    pub in_navigation: bool,
+    /// Whether it fires in visual mode.
+    pub in_visual: bool,
+}
+
+impl Binding {
+    /// Whether the binding fires in `mode`.
+    pub fn fires_in(&self, mode: &Mode) -> bool {
+        match mode {
+            Mode::Navigation => self.in_navigation,
+            Mode::Visual { .. } => self.in_visual,
+            _ => false,
+        }
+    }
+}
+
+/// An action a plugin registered.
+pub(crate) struct RegisteredAction {
+    /// What `:plugin` and `trail.bind` call it.
+    pub name: String,
+    /// The function it runs.
+    pub hook: Hook,
+    /// Whether `@` repeats it when a key ran it.
+    pub repeatable: bool,
 }
 
 /// Everything plugins have registered, in load order.
@@ -52,7 +78,8 @@ pub(crate) struct Registry {
     pub on_select: Vec<Hook>,
     pub on_enter_dir: Vec<Hook>,
     pub on_fs_change: Vec<Hook>,
-    pub actions: Vec<(String, Hook)>,
+    pub on_marks_change: Vec<Hook>,
+    pub actions: Vec<RegisteredAction>,
     pub bindings: Vec<Binding>,
     pub previewers: Vec<PreviewerRule>,
 }
@@ -74,8 +101,16 @@ const OUTSIDE_CALL: &str =
 
 /// The read functions, by name. Kept in one list so the engine installs and
 /// removes exactly the same set.
-pub(crate) const READ_FUNCTIONS: &[&str] =
-    &["selection", "entries", "cwd", "config", "tabs", "mode"];
+pub(crate) const READ_FUNCTIONS: &[&str] = &[
+    "selection",
+    "entries",
+    "cwd",
+    "config",
+    "tabs",
+    "mode",
+    "marks",
+    "targets",
+];
 
 /// Builds the `trail` global and the app data the engine relies on.
 pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
@@ -166,6 +201,14 @@ fn install_registration(lua: &Lua, trail: &Table) -> mlua::Result<()> {
         })?,
     )?;
     trail.set(
+        "on_marks_change",
+        lua.create_function(|lua, f: Function| {
+            let h = hook(lua, f)?;
+            registry_mut(lua)?.on_marks_change.push(h);
+            Ok(())
+        })?,
+    )?;
+    trail.set(
         "on",
         lua.create_function(|lua, (event, f): (String, Function)| {
             let h = hook(lua, f)?;
@@ -174,9 +217,10 @@ fn install_registration(lua: &Lua, trail: &Table) -> mlua::Result<()> {
                 "select" => registry.on_select.push(h),
                 "enter_dir" => registry.on_enter_dir.push(h),
                 "fs_change" => registry.on_fs_change.push(h),
+                "marks_change" => registry.on_marks_change.push(h),
                 other => {
                     return Err(mlua::Error::RuntimeError(format!(
-                        "unknown event '{other}' — expected select, enter_dir or fs_change"
+                        "unknown event '{other}' — expected select, enter_dir, fs_change or marks_change"
                     )))
                 }
             }
@@ -185,22 +229,31 @@ fn install_registration(lua: &Lua, trail: &Table) -> mlua::Result<()> {
     )?;
     trail.set(
         "register_action",
-        lua.create_function(|lua, (name, f): (String, Function)| {
+        lua.create_function(|lua, (name, f, opts): (String, Function, Option<Table>)| {
             if name.trim().is_empty() || name.contains(char::is_whitespace) {
                 return Err(mlua::Error::RuntimeError(format!(
                     "action name '{name}' must be one word"
                 )));
             }
-            let h = hook(lua, f)?;
-            registry_mut(lua)?.actions.push((name, h));
+            let repeatable = match opts {
+                Some(opts) => opts.get::<_, Option<bool>>("repeatable")?,
+                None => None,
+            };
+            let hook = hook(lua, f)?;
+            registry_mut(lua)?.actions.push(RegisteredAction {
+                name,
+                hook,
+                repeatable: repeatable.unwrap_or(false),
+            });
             Ok(())
         })?,
     )?;
     trail.set(
         "bind",
         lua.create_function(
-            |lua, (keys, action, arg): (String, String, Option<String>)| {
+            |lua, (keys, action, arg, opts): (String, String, Option<String>, Option<Table>)| {
                 validate_keys(&keys)?;
+                let (in_navigation, in_visual) = binding_modes(opts)?;
                 let mut registry = registry_mut(lua)?;
                 let plugin = registry.current.clone();
                 registry.bindings.push(Binding {
@@ -208,6 +261,8 @@ fn install_registration(lua: &Lua, trail: &Table) -> mlua::Result<()> {
                     keys,
                     action,
                     arg: arg.unwrap_or_default(),
+                    in_navigation,
+                    in_visual,
                 });
                 Ok(())
             },
@@ -222,6 +277,36 @@ fn install_registration(lua: &Lua, trail: &Table) -> mlua::Result<()> {
         })?,
     )?;
     Ok(())
+}
+
+/// Reads `modes` from `trail.bind`'s options, as (Navigation Mode, visual
+/// mode). Without it a binding is Navigation Mode's alone.
+fn binding_modes(opts: Option<Table>) -> mlua::Result<(bool, bool)> {
+    let modes: Option<Vec<String>> = match opts {
+        Some(opts) => opts.get("modes")?,
+        None => None,
+    };
+    let Some(modes) = modes else {
+        return Ok((true, false));
+    };
+    if modes.is_empty() {
+        return Err(mlua::Error::RuntimeError(
+            "bind: `modes` is empty, so the key could never fire".to_owned(),
+        ));
+    }
+    let (mut navigation, mut visual) = (false, false);
+    for mode in &modes {
+        match mode.as_str() {
+            "navigation" => navigation = true,
+            "visual" => visual = true,
+            other => {
+                return Err(mlua::Error::RuntimeError(format!(
+                    "bind: unknown mode '{other}' — expected navigation or visual"
+                )))
+            }
+        }
+    }
+    Ok((navigation, visual))
 }
 
 /// Rejects a key spelling that could never match a keystroke.
