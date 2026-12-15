@@ -259,7 +259,7 @@ A branch is never left behind `main`. This rule exists because `feat/plugin-api`
 push is cheap, a hundred commits of conflicts at once is not.
 
 - **Which branches.** Every branch, local or on GitHub, that holds work not yet on `main`:
-  today `feat/plugin-api` and `feat/external-previewers`. Not `backup/*` branches (a backup
+  today `feat/plugins` and `feat/external-previewers`. Not `backup/*` branches (a backup
   is kept as it was), and not branches whose work is already all on `main` — those are
   deletion candidates, `docs/status.md` §4 lists them, and deleting one still needs the
   maintainer's OK.
