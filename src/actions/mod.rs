@@ -1238,6 +1238,58 @@ pub(crate) fn record_yank(state: &mut AppState, text: Result<String, clipboard::
     state.dirty = true;
 }
 
+/// Changes a setting for this session and rebuilds whatever was built from it.
+///
+/// Does not remember the change for `:config write`: that is for `:set`, which
+/// the user typed, and not for a plugin's `trail.set_config`.
+///
+/// # Errors
+///
+/// Returns why the key or the value was refused.
+pub(crate) fn change_setting(state: &mut AppState, key: &str, value: &str) -> Result<(), String> {
+    state
+        .config
+        .set_value(key, value)
+        .map_err(|e| e.to_string())?;
+    // `preview.*` keys feed process-wide graphics state rather than being read
+    // out of the config at render time, so it has to be rebuilt here. Cheap,
+    // and applies to the next preview.
+    if key.contains("image_") {
+        crate::preview::graphics::configure(
+            &state.config.preview.image_protocol,
+            (
+                state.config.preview.image_cell_width,
+                state.config.preview.image_cell_height,
+            ),
+        );
+    }
+    // The sort keys decide the order the listing was *built* in, so setting one
+    // has no effect until something re-sorts — without this, `:set sort_by size`
+    // would appear to do nothing until the next navigation. `entry_details`
+    // needs no such rebuild: the renderer reads it every frame.
+    if matches!(
+        key,
+        "navigation.sort_by"
+            | "sort_by"
+            | "navigation.sort_reverse"
+            | "sort_reverse"
+            | "navigation.dirs_first"
+            | "dirs_first"
+    ) {
+        state.set_sort(state.config.navigation.sort_settings());
+    }
+    // The budget lives on the engine, not in the config it came from, so it has
+    // to be handed over or `:set` does nothing.
+    if matches!(key, "plugins.budget_ms" | "budget_ms") {
+        let budget = std::time::Duration::from_millis(state.config.plugins.budget_ms);
+        if let Some(engine) = state.plugin_engine.as_mut() {
+            engine.set_budget(budget);
+        }
+    }
+    state.dirty = true;
+    Ok(())
+}
+
 /// Executes a [`ParsedCommand`] against `state`, performing the corresponding
 /// filesystem mutation (or surfacing a stub message for Phase-4+ commands).
 fn execute_parsed_command(cmd: ParsedCommand, state: &mut AppState) -> Result<(), StateError> {
@@ -1315,47 +1367,10 @@ fn execute_parsed_command(cmd: ParsedCommand, state: &mut AppState) -> Result<()
             });
         }
 
-        ParsedCommand::Set { key, value } => match state.config.set_value(&key, &value) {
+        ParsedCommand::Set { key, value } => match change_setting(state, &key, &value) {
             Ok(()) => {
                 state.settings.record(&key, &value);
-                // `preview.*` keys feed process-wide graphics state rather than
-                // being read out of the config at render time, so it has to be
-                // rebuilt here. Cheap, and applies to the next preview.
-                if key.contains("image_") {
-                    crate::preview::graphics::configure(
-                        &state.config.preview.image_protocol,
-                        (
-                            state.config.preview.image_cell_width,
-                            state.config.preview.image_cell_height,
-                        ),
-                    );
-                }
-                // The sort keys decide the order the listing was *built* in, so
-                // setting one has no effect until something re-sorts — without
-                // this, `:set sort_by size` would appear to do nothing until the
-                // next navigation. `entry_details` needs no such rebuild: the
-                // renderer reads it every frame.
-                if matches!(
-                    key.as_str(),
-                    "navigation.sort_by"
-                        | "sort_by"
-                        | "navigation.sort_reverse"
-                        | "sort_reverse"
-                        | "navigation.dirs_first"
-                        | "dirs_first"
-                ) {
-                    state.set_sort(state.config.navigation.sort_settings());
-                }
-                // The budget lives on the engine, not in the config it came
-                // from, so it has to be handed over or `:set` does nothing.
-                if matches!(key.as_str(), "plugins.budget_ms" | "budget_ms") {
-                    let budget = std::time::Duration::from_millis(state.config.plugins.budget_ms);
-                    if let Some(engine) = state.plugin_engine.as_mut() {
-                        engine.set_budget(budget);
-                    }
-                }
                 state.clear_notice();
-                state.dirty = true;
             }
             Err(e) => {
                 state.set_error(format!("set: {e}"));

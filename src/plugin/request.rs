@@ -17,6 +17,34 @@ pub enum CommandSpec {
     Shell(String),
 }
 
+/// Why plugin code was running when it asked for something.
+///
+/// Decides what a request may do: taking the keyboard, for one, is for a key
+/// the user pressed. See `docs/plugin_api_plan.md` §3.4.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Cause {
+    /// The plugin file's top level, at startup.
+    #[default]
+    Load,
+    /// A hook fired.
+    Event,
+    /// The user pressed the plugin's key or typed `:plugin name`.
+    Action,
+    /// Something the plugin started has finished.
+    Callback,
+}
+
+/// A request, with who made it and why.
+#[derive(Debug, Clone, PartialEq)]
+pub struct QueuedRequest {
+    /// The plugin that asked.
+    pub plugin: String,
+    /// What its code was running for.
+    pub cause: Cause,
+    /// What it asked for.
+    pub request: PluginRequest,
+}
+
 /// One thing a plugin asked for, in the order it asked.
 #[derive(Debug, Clone, PartialEq)]
 pub enum PluginRequest {
@@ -47,6 +75,14 @@ pub enum PluginRequest {
     SetHidden(bool),
     /// Put text on the clipboard.
     Yank(String),
+    /// Change a setting for this session. Unlike `:set`, not remembered for
+    /// `:config write`: that saves what the user changed.
+    SetConfig {
+        /// The key, spelled as `:set` takes it.
+        key: String,
+        /// The value, spelled as `:set` takes it.
+        value: String,
+    },
     /// Run a Trail command line, as if typed after `:`.
     Command(String),
     /// Open a tab, at this path or at the current directory.
@@ -60,7 +96,7 @@ pub enum PluginRequest {
         /// A `[general] shell_pause` value overriding the configured one.
         pause: Option<String>,
     },
-    /// Run a command on the worker pool and report back to job `id`.
+    /// Run a command in the background and report back to job `id`.
     Spawn {
         /// The job id handed back to Lua, which keys the `on_exit` callback.
         id: u64,
@@ -68,12 +104,14 @@ pub enum PluginRequest {
         cmd: CommandSpec,
         /// Working directory; the current directory when `None`.
         cwd: Option<PathBuf>,
+        /// Whether closing Trail waits for it, instead of stopping it.
+        wait_on_exit: bool,
     },
     /// Show a notice.
     Notify(String),
     /// Show an error.
     Error(String),
-    /// Set or clear the plugin segment of the status bar.
+    /// Set or clear the plugin's segment of the status bar.
     SetStatus(Option<String>),
 }
 
@@ -89,80 +127,19 @@ pub struct JobResult {
     pub stdout: String,
     /// Everything it wrote to stderr — or, when it could not be started, why.
     pub stderr: String,
+    /// Whether either stream was longer than Trail keeps.
+    pub truncated: bool,
 }
 
 impl JobResult {
-    /// Runs `cmd` to completion in `cwd`, blocking the calling thread.
-    ///
-    /// For the worker pool only: this waits for the process however long it
-    /// takes, which is exactly why it must never run on the UI thread.
-    pub fn run_blocking(cmd: &CommandSpec, shell: &str, cwd: &std::path::Path) -> Self {
-        let argv = match cmd {
-            CommandSpec::Argv(argv) => argv.clone(),
-            CommandSpec::Shell(line) => crate::actions::shell_exec::shell_argv(shell, line),
-        };
-        let Some((program, args)) = argv.split_first() else {
-            return Self::failed("empty command".to_owned());
-        };
-        match std::process::Command::new(program)
-            .args(args)
-            .current_dir(cwd)
-            .stdin(std::process::Stdio::null())
-            .output()
-        {
-            Ok(out) => Self {
-                ok: out.status.success(),
-                code: out.status.code(),
-                stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
-                stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
-            },
-            Err(e) => Self::failed(format!("could not start `{program}`: {e}")),
-        }
-    }
-
     /// A result for a command that never ran.
-    fn failed(reason: String) -> Self {
+    pub(crate) fn failed(reason: String) -> Self {
         Self {
             ok: false,
             code: None,
             stdout: String::new(),
             stderr: reason,
+            truncated: false,
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_missing_program_is_a_failed_result_not_a_panic() {
-        let result = JobResult::run_blocking(
-            &CommandSpec::Argv(vec!["trail-no-such-program-exists".to_owned()]),
-            "",
-            &std::env::temp_dir(),
-        );
-        assert!(!result.ok);
-        assert_eq!(result.code, None);
-        assert!(result.stderr.contains("could not start"));
-    }
-
-    #[test]
-    fn an_empty_argv_is_refused() {
-        let result = JobResult::run_blocking(&CommandSpec::Argv(vec![]), "", &std::env::temp_dir());
-        assert!(!result.ok);
-        assert_eq!(result.stderr, "empty command");
-    }
-
-    #[test]
-    fn a_shell_command_captures_stdout() {
-        let result = JobResult::run_blocking(
-            &CommandSpec::Shell("echo trail-job".to_owned()),
-            "",
-            &std::env::temp_dir(),
-        );
-        assert!(result.ok, "{result:?}");
-        assert_eq!(result.code, Some(0));
-        assert!(result.stdout.contains("trail-job"));
     }
 }

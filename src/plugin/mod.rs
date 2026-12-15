@@ -7,10 +7,12 @@
 //! mechanism:
 //!
 //! - [`lua_api`] — the engine: loading, calling into Lua, the time budget.
-//! - [`api`] — the `trail` table's registration and write functions.
+//! - [`api`] — the `trail` table's registration functions.
+//! - [`writes`] — its write functions, which queue requests.
 //! - [`read`] — the read surface, built from `&AppState` on demand.
 //! - [`request`] — what a plugin can ask for.
 //! - [`host`] — applying those requests after the call returns.
+//! - [`jobs`] — commands running in the background for plugins.
 //! - [`previewer`] — declarative, command-backed preview providers.
 //!
 //! The bookmark store (`bookmarks`) is a pure-Rust companion module that
@@ -19,10 +21,12 @@
 pub mod api;
 pub mod bookmarks;
 pub mod host;
+pub mod jobs;
 pub mod lua_api;
 pub mod previewer;
 pub mod read;
 pub mod request;
+pub mod writes;
 
 // clippy: unused_imports — `PluginError` is re-exported for the library
 // surface; the binary names it only through `PluginEngine`'s signatures.

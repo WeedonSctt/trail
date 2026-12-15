@@ -95,8 +95,8 @@ src/
                    mod.rs (overrides + merge), default.toml, last_used.rs,
                    persist.rs (`:config write`)
   plugin/          mod.rs (loading), lua_api.rs (engine + budget), api.rs (the `trail`
-                   table), read.rs, request.rs, host.rs (applies requests), previewer.rs,
-                   bookmarks.rs
+                   table), writes.rs (what plugins ask for), read.rs, request.rs, host.rs
+                   (applies requests), jobs.rs (`trail.spawn`), previewer.rs, bookmarks.rs
 tests/integration/ main.rs (declares every suite), state_, preview_, progress_, command_parser_,
                    command_repeat_, render_snapshot_, summary_, tab_panel_, terminal_panel_,
                    marks_, run_report_, jump_back_, bookmark_dest_, config_write_,

@@ -11,14 +11,23 @@
 //! drains in rounds and stops after [`MAX_ROUNDS`], so two plugins that answer
 //! each other's events cannot freeze the UI thread. See
 //! `docs/plugin_api_plan.md` §3.2.
+//!
+//! A request that would change what the user's next key does is not applied
+//! while they are in the middle of something: it waits in [`HostState`] until
+//! Trail is back in Navigation Mode with no question on screen (§3.5).
 
+use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 
 use tokio::sync::mpsc;
 
 use crate::actions::{self, shell_exec, Action};
+use crate::app::mode::Mode;
 use crate::app::state::AppState;
-use crate::plugin::request::{CommandSpec, JobResult, PluginRequest};
+use crate::input::command_parser::{self, ParsedCommand};
+use crate::plugin::jobs::{JobSpec, Jobs};
+use crate::plugin::request::{Cause, CommandSpec, PluginRequest, QueuedRequest};
+use crate::terminal::TermCommand;
 use crate::workers::WorkerMsg;
 
 /// How many rounds of requests one input event may cause.
@@ -29,35 +38,87 @@ use crate::workers::WorkerMsg;
 /// — while a genuine loop is cut off before anyone notices a delay.
 pub const MAX_ROUNDS: usize = 4;
 
-/// Applies every queued plugin request, in rounds, until the queue is empty or
-/// [`MAX_ROUNDS`] is reached.
+/// How many commands may take over the terminal in a row after one event.
+///
+/// A command's return can make a plugin ask for another, and each one takes
+/// the screen from the user, so a chain has to end.
+pub const MAX_COMMANDS: usize = 4;
+
+/// How many requests may wait for the user to finish what they are doing.
+pub const MAX_HELD: usize = 64;
+
+/// What Trail keeps on plugins' behalf between events.
+#[derive(Debug, Default)]
+pub struct HostState {
+    /// Commands running in the background.
+    pub jobs: Jobs,
+    /// The segment each plugin set with `trail.set_status`, in load order.
+    ///
+    /// Unlike a notice, one stays until its plugin clears it: it is for
+    /// standing information, not for reporting that something happened.
+    statuses: Vec<(String, String)>,
+    /// The directory plugins were last told they entered. `None` until the
+    /// first settle, which is what makes the start directory count as entered.
+    announced_dir: Option<PathBuf>,
+    /// The entry plugins were last told was selected.
+    announced_entry: Option<PathBuf>,
+    /// Requests waiting until the user has finished what they are doing.
+    held: Vec<Held>,
+    /// Terminal commands waiting behind `AppState::pending_external`.
+    commands: VecDeque<Action>,
+}
+
+/// A waiting request, with where the user was when it was made.
+#[derive(Debug)]
+struct Held {
+    queued: QueuedRequest,
+    dir: PathBuf,
+    entry: Option<PathBuf>,
+}
+
+impl HostState {
+    /// The status-bar segments plugins have set, in load order.
+    pub fn statuses(&self) -> impl Iterator<Item = &str> {
+        self.statuses.iter().map(|(_, text)| text.as_str())
+    }
+}
+
+/// Tells plugins what changed and applies every request they make, in rounds,
+/// until there are none or [`MAX_ROUNDS`] is reached.
 ///
 /// `refresh` is called after any round that may have changed what is on
-/// screen, so the caller can re-run the preview — which is also what fires
-/// `on_select` for the next round. Requests still queued after the last round
-/// are dropped and reported, rather than carried into the next input event
-/// where they would look like something the user did.
+/// screen, so the caller can re-run the preview. Requests still queued after
+/// the last round are dropped and reported, rather than carried into the next
+/// input event where they would look like something the user did.
 pub fn settle(
     state: &mut AppState,
     worker_tx: &mpsc::Sender<WorkerMsg>,
     refresh: &mut dyn FnMut(&mut AppState),
 ) {
+    let mut waited = release(state);
     for _ in 0..MAX_ROUNDS {
-        announce_dir(state);
-        let requests = take(state);
+        announce(state);
+        let mut requests = std::mem::take(&mut waited);
+        requests.extend(take(state));
         if requests.is_empty() {
             return;
         }
-        let visible = requests.iter().any(changes_view);
         let before = (state.selected, state.cwd.clone());
-        for request in requests {
-            apply(request, state, worker_tx);
+        let mut visible = false;
+        for queued in requests {
+            // Asked each time: a request can itself put up a question.
+            if must_wait(&queued.request) && !is_settled(state) {
+                hold(state, queued);
+                continue;
+            }
+            visible |= changes_view(&queued.request);
+            apply(queued, state, worker_tx);
         }
         if visible || before != (state.selected, state.cwd.clone()) {
             refresh(state);
         }
     }
-    announce_dir(state);
+    announce(state);
     let dropped = take(state);
     if !dropped.is_empty() {
         state.set_error(format!(
@@ -68,23 +129,141 @@ pub fn settle(
     }
 }
 
-/// Fires `on_enter_dir` if the directory changed since plugins were last told.
-fn announce_dir(state: &mut AppState) {
-    if state.plugin_announced_dir.as_ref() == Some(&state.cwd) {
+/// Fires `on_enter_dir` and `on_select` if the directory or the selected entry
+/// changed since plugins were last told.
+///
+/// Comparing here, rather than firing from each thing that can change them,
+/// covers every way of moving — `l`, `h`, `u`, `:jump`, a tab switch, a search,
+/// a plugin's own `navigate` — and stays quiet when a file merely changed on
+/// disk.
+fn announce(state: &mut AppState) {
+    if state.plugin_engine.is_none() {
         return;
     }
-    state.plugin_announced_dir = Some(state.cwd.clone());
-    if let Some(engine) = &state.plugin_engine {
-        engine.fire_on_enter_dir(state, &state.cwd);
+    if state.plugins.announced_dir.as_ref() != Some(&state.cwd) {
+        state.plugins.announced_dir = Some(state.cwd.clone());
+        if let Some(engine) = &state.plugin_engine {
+            engine.fire_on_enter_dir(state, &state.cwd);
+        }
+    }
+    let entry = state.selected_entry().cloned();
+    let path = entry.as_ref().map(|e| e.path.clone());
+    if state.plugins.announced_entry != path {
+        state.plugins.announced_entry = path;
+        if let (Some(engine), Some(entry)) = (&state.plugin_engine, &entry) {
+            engine.fire_on_select(state, entry);
+        }
     }
 }
 
-fn take(state: &AppState) -> Vec<PluginRequest> {
+fn take(state: &AppState) -> Vec<QueuedRequest> {
     state
         .plugin_engine
         .as_ref()
         .map(|e| e.take_requests())
         .unwrap_or_default()
+}
+
+/// Whether the user is between things: no range, query or command half made,
+/// and no question waiting for a `y`.
+fn is_settled(state: &AppState) -> bool {
+    state.mode == Mode::Navigation && !state.pending_delete && state.terminal.pending().is_none()
+}
+
+/// Whether a request could change what the user's next key does.
+///
+/// A delete prompt is the sharp case: `y` deletes whatever is selected or
+/// marked when it is pressed, not what the prompt named when it appeared.
+fn must_wait(request: &PluginRequest) -> bool {
+    !matches!(
+        request,
+        PluginRequest::Notify(_)
+            | PluginRequest::Error(_)
+            | PluginRequest::SetStatus(_)
+            | PluginRequest::Yank(_)
+            | PluginRequest::Spawn { .. }
+    )
+}
+
+/// Whether a request means "here": it depends on the directory or the
+/// selection the plugin saw, so it is wrong once either has changed.
+fn means_here(request: &PluginRequest) -> bool {
+    matches!(
+        request,
+        PluginRequest::Select(_)
+            | PluginRequest::Move(_)
+            | PluginRequest::GoParent
+            | PluginRequest::Back
+            | PluginRequest::Forward
+            | PluginRequest::Command(_)
+            | PluginRequest::Run { .. }
+            | PluginRequest::CloseTab
+    )
+}
+
+/// Keeps `queued` until the user has finished what they are doing.
+fn hold(state: &mut AppState, queued: QueuedRequest) {
+    if state.plugins.held.len() >= MAX_HELD {
+        state.set_error(format!(
+            "plugin {}: too many requests waiting, one was dropped",
+            queued.plugin
+        ));
+        return;
+    }
+    let held = Held {
+        queued,
+        dir: state.cwd.clone(),
+        entry: state.selected_entry().map(|e| e.path.clone()),
+    };
+    state.plugins.held.push(held);
+}
+
+/// Takes the waiting requests if the user has finished, without those that
+/// meant a place the user has since left.
+///
+/// All are judged before any is applied, so that a plugin's own `select` does
+/// not make the request after it look out of date.
+fn release(state: &mut AppState) -> Vec<QueuedRequest> {
+    if state.plugins.held.is_empty() || !is_settled(state) {
+        return Vec::new();
+    }
+    let entry = state.selected_entry().map(|e| e.path.clone());
+    let held = std::mem::take(&mut state.plugins.held);
+    held.into_iter()
+        .filter_map(|h| {
+            let moved = h.dir != state.cwd || h.entry != entry;
+            if moved && means_here(&h.queued.request) {
+                tracing::info!(
+                    plugin = %h.queued.plugin,
+                    "dropped a request that waited until the user had moved on: {:?}",
+                    h.queued.request
+                );
+                return None;
+            }
+            Some(h.queued)
+        })
+        .collect()
+}
+
+/// The next command to give the terminal to, when `already_run` have run since
+/// the last event.
+///
+/// Past [`MAX_COMMANDS`] the rest are dropped and reported: a plugin that runs
+/// a command each time one ends would otherwise never give the screen back.
+pub fn next_command(state: &mut AppState, already_run: usize) -> Option<Action> {
+    let next = state
+        .pending_external
+        .take()
+        .or_else(|| state.plugins.commands.pop_front())?;
+    if already_run < MAX_COMMANDS {
+        return Some(next);
+    }
+    let dropped = state.plugins.commands.len() + 1;
+    state.plugins.commands.clear();
+    state.set_error(format!(
+        "plugins: stopped after {MAX_COMMANDS} commands in a row ({dropped} dropped)"
+    ));
+    None
 }
 
 /// Whether a request can change the listing or the preview, as opposed to
@@ -100,25 +279,48 @@ fn changes_view(request: &PluginRequest) -> bool {
     )
 }
 
+/// Applies one request, keeping any terminal command it starts in turn behind
+/// the ones already waiting.
+fn apply(queued: QueuedRequest, state: &mut AppState, worker_tx: &mpsc::Sender<WorkerMsg>) {
+    let waiting = state.pending_external.take();
+    if let Some(engine) = &state.plugin_engine {
+        engine.set_applying(Some(queued.cause));
+    }
+    apply_request(queued, state, worker_tx);
+    if let Some(engine) = &state.plugin_engine {
+        engine.set_applying(None);
+    }
+    if waiting.is_some() {
+        let started = std::mem::replace(&mut state.pending_external, waiting);
+        state.plugins.commands.extend(started);
+    }
+}
+
 /// Applies one request to `state`.
 ///
 /// Failures are reported through [`AppState::set_error`], never returned: a
 /// plugin asking for something impossible is the plugin's problem, and the
 /// requests queued after it still run.
-pub fn apply(request: PluginRequest, state: &mut AppState, worker_tx: &mpsc::Sender<WorkerMsg>) {
+fn apply_request(queued: QueuedRequest, state: &mut AppState, worker_tx: &mpsc::Sender<WorkerMsg>) {
+    let QueuedRequest {
+        plugin,
+        cause,
+        request,
+    } = queued;
+    let plugin = plugin.as_str();
     match request {
         PluginRequest::Navigate(path) => {
             let target = resolve(&state.cwd, &path);
             if !target.is_dir() {
                 state.set_error(format!(
-                    "plugin navigate: {} is not a directory",
+                    "plugin {plugin}: navigate: {} is not a directory",
                     crate::pathfmt::display(&target)
                 ));
             } else if let Err(e) = state.enter_dir(target) {
-                state.set_error(format!("plugin navigate: {e}"));
+                state.set_error(format!("plugin {plugin}: navigate: {e}"));
             }
         }
-        PluginRequest::Select(target) => select(state, &target),
+        PluginRequest::Select(target) => select(state, plugin, &target),
         PluginRequest::Move(n) => {
             let step = if n < 0 {
                 Action::MoveUp
@@ -129,18 +331,18 @@ pub fn apply(request: PluginRequest, state: &mut AppState, worker_tx: &mpsc::Sen
             // changes nothing more, so there is no reason to loop past it.
             let times = n.unsigned_abs().min(state.filtered_count() as u64);
             for _ in 0..times {
-                run(state, step.clone());
+                run(state, plugin, step.clone());
             }
         }
-        PluginRequest::GoParent => run(state, Action::GoParent),
-        PluginRequest::Back => run(state, Action::HistoryBack),
-        PluginRequest::Forward => run(state, Action::HistoryForward),
-        PluginRequest::Refresh => run(state, Action::Refresh),
-        PluginRequest::CloseTab => run(state, Action::CloseTab),
+        PluginRequest::GoParent => run(state, plugin, Action::GoParent),
+        PluginRequest::Back => run(state, plugin, Action::HistoryBack),
+        PluginRequest::Forward => run(state, plugin, Action::HistoryForward),
+        PluginRequest::Refresh => run(state, plugin, Action::Refresh),
+        PluginRequest::CloseTab => run(state, plugin, Action::CloseTab),
         PluginRequest::OpenTab(path) => {
             let path = path.map(|p| resolve(&state.cwd, &p));
             if let Err(e) = state.open_tab(path) {
-                state.set_error(format!("plugin open_tab: {e}"));
+                state.set_error(format!("plugin {plugin}: open_tab: {e}"));
             }
         }
         PluginRequest::SetSort {
@@ -162,18 +364,19 @@ pub fn apply(request: PluginRequest, state: &mut AppState, worker_tx: &mpsc::Sen
         }
         PluginRequest::SetHidden(show) => {
             if state.show_hidden != show {
-                run(state, Action::ToggleHidden);
+                run(state, plugin, Action::ToggleHidden);
             }
         }
         PluginRequest::Yank(text) => actions::record_yank(state, Ok(text)),
-        PluginRequest::Command(line) => match crate::input::command_parser::parse(&line, false) {
-            Ok(command) => run(state, Action::ExecuteCommand(command)),
-            Err(e) => state.set_error(format!("plugin command `{line}`: {e}")),
+        PluginRequest::SetConfig { key, value } => set_config(state, plugin, &key, &value),
+        PluginRequest::Command(line) => match command_parser::parse(&line, false) {
+            Ok(command) => run_command(state, plugin, cause, command),
+            Err(e) => state.set_error(format!("plugin {plugin}: command `{line}`: {e}")),
         },
         PluginRequest::Run { cmd, pause } => {
             let argv = argv_for(&cmd, &state.config.general.shell);
             if argv.is_empty() {
-                state.set_error("plugin run: empty command".to_owned());
+                state.set_error(format!("plugin {plugin}: run: empty command"));
                 return;
             }
             let pause = pause
@@ -191,20 +394,84 @@ pub fn apply(request: PluginRequest, state: &mut AppState, worker_tx: &mpsc::Sen
             });
             state.dirty = true;
         }
-        PluginRequest::Spawn { id, cmd, cwd } => spawn(state, worker_tx, id, cmd, cwd),
+        PluginRequest::Spawn {
+            id,
+            cmd,
+            cwd,
+            wait_on_exit,
+        } => {
+            let spec = JobSpec {
+                id,
+                plugin: plugin.to_owned(),
+                cmd,
+                shell: state.config.general.shell.clone(),
+                cwd: cwd.map_or_else(|| state.cwd.clone(), |c| resolve(&state.cwd, &c)),
+                wait_on_exit,
+            };
+            if let Err(e) = state.plugins.jobs.start(spec, worker_tx.clone()) {
+                state.set_error(format!("plugin {plugin}: spawn: {e}"));
+            }
+        }
         PluginRequest::Notify(text) => state.notify(text),
         PluginRequest::Error(text) => state.set_error(text),
         PluginRequest::SetStatus(text) => {
-            state.plugin_status = text;
-            state.dirty = true;
+            set_status(state, plugin, text);
         }
     }
 }
 
+/// Sets or clears `plugin`'s segment of the status bar.
+fn set_status(state: &mut AppState, plugin: &str, text: Option<String>) {
+    let statuses = &mut state.plugins.statuses;
+    statuses.retain(|(owner, _)| owner != plugin);
+    if let Some(text) = text {
+        statuses.push((plugin.to_owned(), text));
+        if let Some(engine) = &state.plugin_engine {
+            statuses.sort_by_key(|(owner, _)| engine.load_position(owner));
+        }
+    }
+    state.dirty = true;
+}
+
+/// Changes a setting for this session, and only this session.
+fn set_config(state: &mut AppState, plugin: &str, key: &str, value: &str) {
+    if let Err(e) = actions::change_setting(state, key, value) {
+        state.set_error(format!("plugin {plugin}: set_config: {e}"));
+    }
+}
+
+/// Runs a `:` command for a plugin, refusing what only the user may ask for.
+fn run_command(state: &mut AppState, plugin: &str, cause: Cause, command: ParsedCommand) {
+    let users_key = cause == Cause::Action;
+    match command {
+        ParsedCommand::Set { key, value } => set_config(state, plugin, &key, &value),
+        ParsedCommand::ConfigWrite if !users_key => state.set_error(format!(
+            "plugin {plugin}: config write saves your settings, so it needs a key you press"
+        )),
+        ParsedCommand::Term(term) if !users_key => {
+            // Any of these would send the keys the user is typing into a shell
+            // somewhere else, and closing can ask a question.
+            if state.terminal.shell_focused() || term == TermCommand::Close {
+                state.set_error(format!(
+                    "plugin {plugin}: the terminal panel is in use, so :term needs a key you press"
+                ));
+                return;
+            }
+            run(
+                state,
+                plugin,
+                Action::ExecuteCommand(ParsedCommand::Term(term)),
+            );
+            state.terminal.release_keyboard();
+        }
+        other => run(state, plugin, Action::ExecuteCommand(other)),
+    }
+}
+
 /// Runs `action` the way a keystroke would, reporting a failure.
-fn run(state: &mut AppState, action: Action) {
+fn run(state: &mut AppState, plugin: &str, action: Action) {
     if let Err(e) = actions::apply(action, state) {
-        state.set_error(format!("plugin: {e}"));
+        state.set_error(format!("plugin {plugin}: {e}"));
     }
 }
 
@@ -236,7 +503,7 @@ fn resolve(cwd: &Path, path: &Path) -> PathBuf {
 
 /// Moves the selection to the entry `target` names: a file name in the
 /// current listing, or a path.
-fn select(state: &mut AppState, target: &str) {
+fn select(state: &mut AppState, plugin: &str, target: &str) {
     let as_path = resolve(&state.cwd, Path::new(target));
     let found = state.filtered_entries().position(|(_, e)| {
         e.file_name == target || e.path == as_path || crate::pathfmt::display(&e.path) == target
@@ -248,7 +515,9 @@ fn select(state: &mut AppState, target: &str) {
                 state.dirty = true;
             }
         }
-        None => state.set_error(format!("plugin select: no '{target}' in this listing")),
+        None => state.set_error(format!(
+            "plugin {plugin}: select: no '{target}' in this listing"
+        )),
     }
 }
 
@@ -257,42 +526,4 @@ fn argv_for(cmd: &CommandSpec, shell: &str) -> Vec<String> {
         CommandSpec::Argv(argv) => argv.clone(),
         CommandSpec::Shell(line) => shell_exec::shell_argv(shell, line),
     }
-}
-
-/// Starts job `id` on the blocking pool and posts its result back to the UI
-/// thread as `WorkerMsg::PluginJob`.
-///
-/// `spawn_blocking` rather than an async process: a job may run for minutes,
-/// and a blocking-pool thread waiting on it costs nothing the async workers
-/// need. It must run inside the runtime; outside one (a unit test that never
-/// started one) the job is reported as failed instead of panicking.
-fn spawn(
-    state: &mut AppState,
-    worker_tx: &mpsc::Sender<WorkerMsg>,
-    id: u64,
-    cmd: CommandSpec,
-    cwd: Option<PathBuf>,
-) {
-    let Ok(runtime) = tokio::runtime::Handle::try_current() else {
-        state.set_error("plugin spawn: no async runtime to run the job on".to_owned());
-        return;
-    };
-    let cwd = cwd
-        .map(|c| resolve(&state.cwd, &c))
-        .unwrap_or_else(|| state.cwd.clone());
-    let shell = state.config.general.shell.clone();
-    let tx = worker_tx.clone();
-    runtime.spawn(async move {
-        let result =
-            tokio::task::spawn_blocking(move || JobResult::run_blocking(&cmd, &shell, &cwd))
-                .await
-                .unwrap_or_else(|e| JobResult {
-                    ok: false,
-                    code: None,
-                    stdout: String::new(),
-                    stderr: format!("job did not finish: {e}"),
-                });
-        // If the channel is closed the UI thread has exited; nobody is waiting.
-        let _ = tx.send(WorkerMsg::PluginJob { id, result }).await;
-    });
 }

@@ -28,10 +28,10 @@ use mlua::{Function, HookTriggers, IntoLuaMulti, Lua, MultiValue, Table, Value};
 use thiserror::Error;
 
 use crate::app::state::{AppState, Entry};
-use crate::plugin::api::{self, Binding, Hook, Jobs, Queue, Registry};
+use crate::plugin::api::{self, Binding, Callbacks, Hook, Queue, Registry};
 use crate::plugin::previewer::PreviewerRule;
 use crate::plugin::read;
-use crate::plugin::request::{JobResult, PluginRequest};
+use crate::plugin::request::{Cause, JobResult, PluginRequest, QueuedRequest};
 
 /// How often, in Lua VM instructions, the budget is checked.
 ///
@@ -83,6 +83,9 @@ pub struct PluginEngine {
     /// When the running call must finish by; `None` between calls. Shared with
     /// the instruction hook, which is the only thing that reads it.
     deadline: Rc<Cell<Option<Instant>>>,
+    /// Set while the host applies a request: an action that request runs is
+    /// running for the request's cause, not because the user pressed a key.
+    applying: Cell<Option<Cause>>,
 }
 
 impl std::fmt::Debug for PluginEngine {
@@ -126,6 +129,7 @@ impl PluginEngine {
             lua,
             budget: DEFAULT_BUDGET,
             deadline,
+            applying: Cell::new(None),
         })
     }
 
@@ -166,7 +170,7 @@ impl PluginEngine {
     }
 
     fn load_named(&mut self, name: &str, source: &str, chunk: &str) -> Result<(), PluginError> {
-        self.set_current(name)?;
+        self.set_current(name, Cause::Load)?;
         self.deadline
             .set(Some(Instant::now() + self.budget * LOAD_BUDGET_MULTIPLIER));
         let result = self.lua.load(source).set_name(chunk).exec();
@@ -174,6 +178,9 @@ impl PluginEngine {
         if let Err(e) = result {
             self.forget(name);
             return Err(e.into());
+        }
+        if let Some(mut r) = self.lua.app_data_mut::<Registry>() {
+            r.loaded.push(name.to_owned());
         }
         Ok(())
     }
@@ -190,12 +197,13 @@ impl PluginEngine {
         }
     }
 
-    fn set_current(&self, plugin: &str) -> mlua::Result<()> {
+    fn set_current(&self, plugin: &str, cause: Cause) -> mlua::Result<()> {
         let mut r = self
             .lua
             .app_data_mut::<Registry>()
             .ok_or_else(|| mlua::Error::RuntimeError("plugin registry missing".to_owned()))?;
         plugin.clone_into(&mut r.current);
+        r.cause = cause;
         Ok(())
     }
 
@@ -207,10 +215,11 @@ impl PluginEngine {
         &'lua self,
         state: &AppState,
         plugin: &str,
+        cause: Cause,
         func: Function<'lua>,
         args: MultiValue<'lua>,
     ) -> mlua::Result<MultiValue<'lua>> {
-        self.set_current(plugin)?;
+        self.set_current(plugin, cause)?;
         let lua = &self.lua;
         let trail: Table = lua.globals().get("trail")?;
         lua.scope(|scope| {
@@ -272,7 +281,8 @@ impl PluginEngine {
         args: impl Fn(&'lua Lua) -> mlua::Result<MultiValue<'lua>>,
     ) {
         for (plugin, func) in hooks {
-            let result = args(&self.lua).and_then(|a| self.invoke(state, &plugin, func, a));
+            let result =
+                args(&self.lua).and_then(|a| self.invoke(state, &plugin, Cause::Event, func, a));
             if let Err(e) = result {
                 self.report(&plugin, event, &e);
             }
@@ -283,13 +293,19 @@ impl PluginEngine {
     fn report(&self, plugin: &str, what: &str, error: &mlua::Error) {
         let message = format!("plugin {plugin}: {what}: {}", brief(error));
         tracing::warn!("{message}");
-        self.queue(PluginRequest::Error(message));
+        if let Some(mut q) = self.lua.app_data_mut::<Queue>() {
+            q.0.push(QueuedRequest {
+                plugin: plugin.to_owned(),
+                cause: Cause::Event,
+                request: PluginRequest::Error(message),
+            });
+        }
     }
 
-    fn queue(&self, request: PluginRequest) {
-        if let Some(mut q) = self.lua.app_data_mut::<Queue>() {
-            q.0.push(request);
-        }
+    /// Says that the host is applying a request made for `cause`, or with
+    /// `None` that it has finished. See `docs/plugin_api_plan.md` §3.4.
+    pub(crate) fn set_applying(&self, cause: Option<Cause>) {
+        self.applying.set(cause);
     }
 
     /// Fires every `on_select` hook for `entry`.
@@ -355,7 +371,8 @@ impl PluginEngine {
         let result = func
             .and_then(|f| {
                 let args = arg.into_lua_multi(&self.lua)?;
-                self.invoke(state, &plugin, f, args)
+                let cause = self.applying.get().unwrap_or(Cause::Action);
+                self.invoke(state, &plugin, cause, f, args)
             })
             .map(|values| outcome(values.into_vec()));
         match result {
@@ -368,8 +385,8 @@ impl PluginEngine {
     pub fn fire_job(&self, state: &AppState, id: u64, result: &JobResult) {
         let hook = self
             .lua
-            .app_data_mut::<Jobs>()
-            .and_then(|mut jobs| jobs.callbacks.remove(&id));
+            .app_data_mut::<Callbacks>()
+            .and_then(|mut jobs| jobs.by_job.remove(&id));
         let Some(hook) = hook else {
             return;
         };
@@ -382,9 +399,10 @@ impl PluginEngine {
                 t.set("code", result.code)?;
                 t.set("stdout", result.stdout.as_str())?;
                 t.set("stderr", result.stderr.as_str())?;
+                t.set("truncated", result.truncated)?;
                 t.set("id", id)?;
                 let args = t.into_lua_multi(&self.lua)?;
-                self.invoke(state, &hook.plugin, f, args)
+                self.invoke(state, &hook.plugin, Cause::Callback, f, args)
             });
         if let Err(e) = call {
             self.report(&hook.plugin, "job callback", &e);
@@ -395,11 +413,19 @@ impl PluginEngine {
     // ── What the host reads back ────────────────────────────────────────────
 
     /// Takes every request queued since the last call, in order.
-    pub fn take_requests(&self) -> Vec<PluginRequest> {
+    pub fn take_requests(&self) -> Vec<QueuedRequest> {
         self.lua
             .app_data_mut::<Queue>()
             .map(|mut q| std::mem::take(&mut q.0))
             .unwrap_or_default()
+    }
+
+    /// Where `plugin` comes in the load order; last for one that did not load.
+    pub(crate) fn load_position(&self, plugin: &str) -> usize {
+        self.lua
+            .app_data_ref::<Registry>()
+            .and_then(|r| r.loaded.iter().position(|p| p == plugin))
+            .unwrap_or(usize::MAX)
     }
 
     /// Names of all registered actions, for `:plugin` completion.

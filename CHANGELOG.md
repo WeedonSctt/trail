@@ -42,7 +42,11 @@ the commits said rather than what the users saw.
   Trail does not use but cannot take one over; a binding that can never fire is
   reported at startup.
 - `trail.spawn{ cmd, on_exit }` runs a command in the background and calls back
-  with its output, so a plugin can do slow work without freezing Trail.
+  with its output, so a plugin can do slow work without freezing Trail. Closing Trail
+  stops it, unless it was started with `wait_on_exit = true`.
+- Plugins stay out of your way: what one asks for waits while you answer a prompt or type
+  a command, so it cannot change which file your `y` deletes, and only a key you press lets
+  one move the keyboard to the terminal panel.
 - `trail.register_previewer{ extensions, command }` previews matching files with
   a command's output — `jq` for JSON, for example. It runs off the UI thread with
   a timeout, like Trail's own previews.

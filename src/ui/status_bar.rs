@@ -264,9 +264,12 @@ fn activity(state: &AppState, width: usize) -> Option<String> {
                 .map(|t| crate::actions::progress::describe(t.kind, &t.progress, each)),
         );
     }
-    if let Some(text) = &state.plugin_status {
-        parts.push(crate::preview::provider::sanitize(text));
-    }
+    parts.extend(
+        state
+            .plugins
+            .statuses()
+            .map(crate::preview::provider::sanitize),
+    );
     (!parts.is_empty()).then(|| parts.join(SEPARATOR))
 }
 

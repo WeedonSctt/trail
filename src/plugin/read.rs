@@ -123,7 +123,14 @@ pub fn mode(state: &AppState) -> &'static str {
 ///
 /// The same order `:set` resolves an alias in, so `trail.config("editor")`
 /// and `:set editor …` always mean the same key.
-const SECTIONS: &[&str] = &["general", "navigation", "preview", "theme", "plugins"];
+const SECTIONS: &[&str] = &[
+    "general",
+    "navigation",
+    "preview",
+    "theme",
+    "plugins",
+    "terminal",
+];
 
 /// `trail.config(key)`: any configuration value, by the name `:set` uses.
 ///
@@ -203,6 +210,12 @@ mod tests {
             config_value("sort_by"),
             Some(toml::Value::String("name".to_owned()))
         );
+    }
+
+    #[test]
+    fn terminal_settings_are_found_by_their_short_names() {
+        assert!(config_value("confirm_quit").is_some());
+        assert_eq!(config_value("height"), config_value("terminal.height"));
     }
 
     #[test]

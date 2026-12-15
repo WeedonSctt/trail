@@ -179,6 +179,7 @@ pub enum WorkerMsg {
 pub fn merge(msg: WorkerMsg, state: &mut AppState) {
     match msg {
         WorkerMsg::PluginJob { id, result } => {
+            state.plugins.jobs.finished(id);
             if let Some(engine) = &state.plugin_engine {
                 engine.fire_job(state, id, &result);
             }

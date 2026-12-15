@@ -68,6 +68,8 @@ trail.on("select", fn)                             -- the same, by name
 ```
 
 - `on_select` gets the selected path as a string and its [entry table](#entry-tables).
+- `on_select` fires when a different entry becomes selected, not when the selected file
+  changes on disk; `on_fs_change` is for that.
 - `on_enter_dir` fires once for every change of directory, however it happened — `l`,
   `h`, `u`, `:jump`, a tab switch, a plugin's `navigate` — and once for the directory
   Trail starts in. `dir` is the [`trail.cwd()`](#reads) table.
@@ -113,8 +115,8 @@ keymap is consulted first, so `trail.bind("j", …)` never fires. A two-key bind
 Trail's prefixes: `gv` works alongside `gg`. A binding that can never fire — because
 Trail uses the key, or because the action does not exist — is reported at startup.
 
-Free in the default keymap: `a`, `b`, `c`, `e`, `f`, `i`, `n`, `p`, `r`, `t`, `v`, `w`,
-`x`, `z`, every capital except `G`, `J`, `K` and `R`, and any `g` sequence other than `gg`.
+Free in the default keymap: `a`, `b`, `c`, `e`, `f`, `i`, `n`, `r`, `w`, `x`, `z`, every
+capital except `G`, `J`, `K`, `R` and `U`, and any `g` sequence other than `gg`.
 (The built-in `bookmarks` plugin takes `b`; the examples take `gs`, `gv`, `gV` and `g-`.)
 
 ### Plugins written for Trail before 1.10
@@ -171,13 +173,13 @@ made them. Reading after writing in the same call sees the old state.
 | `trail.set_sort{ by = "size", reverse = true, dirs_first = false }` | the current tab's order; leave out what should not change |
 | `trail.set_hidden(true)` | show or hide hidden files |
 | `trail.yank(text)` | copy to the clipboard |
-| `trail.set_config(key, value)` | as `:set key value`, for this session |
+| `trail.set_config(key, value)` | change a setting for this session. The user's `:config write` does not save it |
 | `trail.command("mkdir build")` | run a Trail command, as if typed after `:` |
 | `trail.open_tab(path)`, `trail.close_tab()` | as `Ctrl-t`, `Ctrl-w`; `path` is optional |
 | `trail.run(cmd, { pause = "never" })` | leave the screen and run a command in the terminal, as `!` does |
 | `trail.notify(text)`, `trail.error(text)` | a message in the status bar |
-| `trail.set_status(text)` | a lasting segment in the middle of the status bar; `nil` clears it |
-| `trail.log(text)` | a line in Trail's log file |
+| `trail.set_status(text)` | your plugin's lasting segment in the middle of the status bar; `nil` clears it |
+| `trail.log(text)`, `print(…)` | a line in Trail's log file |
 
 A command (`cmd` in `run` and `spawn`) is either a **string**, run through
 `[general] shell` like `!`, or a **table** `{ "program", "arg", … }`, run directly —
@@ -191,6 +193,28 @@ prompt, and a plugin cannot raise that on your behalf.
 A plugin cannot change the mode, the search query or the preview contents, and cannot
 press keys for you.
 
+### When a write waits
+
+If the user is in the middle of something — answering a delete prompt, typing a search or a
+`:` command, selecting a range, or using the tab panel — a write waits until they are done.
+Otherwise a background job that moved the selection could change what their `y` deletes.
+Messages, `set_status`, `yank` and `spawn` never wait.
+
+A waiting write that depends on where the user is (`select`, `move`, `go_parent`, `back`,
+`forward`, `command`, `run`, `close_tab`) is dropped if they have moved to another entry or
+directory by then.
+
+### What needs a key press
+
+Some commands work only in an action the user ran, with a key or `:plugin`, and not from a
+hook or a job callback: `trail.command("config write")`, `trail.command("term close")`, and any
+`term` command while the user is typing in a terminal panel shell. A hook can still open the
+panel with `trail.command("term")`, but the keyboard stays with the file list.
+
+### Several `trail.run` calls
+
+They run one after another, in the order asked. Trail stops after four in a row and says so.
+
 If hooks keep triggering each other — `on_enter_dir` navigating, which fires
 `on_enter_dir` — Trail stops after four rounds and says so.
 
@@ -202,8 +226,9 @@ If hooks keep triggering each other — `on_enter_dir` navigating, which fires
 local id = trail.spawn{
     cmd = { "git", "log", "-1", "--format=%s" },
     cwd = trail.cwd().path,          -- optional; the current directory by default
+    wait_on_exit = false,            -- optional; see below
     on_exit = function(result)       -- optional
-        -- result = { ok, code, stdout, stderr, id }
+        -- result = { ok, code, stdout, stderr, truncated, id }
         trail.set_status(result.stdout)
     end,
 }
@@ -213,6 +238,15 @@ The command runs off the UI thread; `on_exit` runs back on it when the command f
 with the reads and writes available. By then the user may have moved on — if the result
 is about the selection, check the selection is still the one you asked about. See
 `examples/plugins/git_line.lua`.
+
+Eight jobs run at once; more wait their turn. Each keeps the first 1 MiB of `stdout` and of
+`stderr`, and `truncated` says whether there was more.
+
+**Closing Trail stops running jobs.** Set `wait_on_exit = true` for one that has to finish,
+such as an upload: Trail then waits for it and says so in the shell. Its `on_exit` is not
+called, since the plugin has gone by then. Prefer the table form of `cmd` for a job that runs
+long: on Windows, stopping a string command stops the shell but can leave the program it
+started running.
 
 ---
 

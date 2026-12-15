@@ -68,6 +68,12 @@ fn notice(state: &AppState) -> String {
         .unwrap_or_default()
 }
 
+/// What the plugin segment of the status bar holds.
+fn status(state: &AppState) -> Option<String> {
+    let parts: Vec<&str> = state.plugins.statuses().collect();
+    (!parts.is_empty()).then(|| parts.join(" · "))
+}
+
 fn fire_select(state: &AppState) {
     let entry = state.selected_entry().cloned().unwrap();
     state
@@ -170,11 +176,11 @@ trail.register_action("off", function() trail.set_status(nil) end)
 "#,
     );
     run_action(&mut state, &tx, "on", "");
-    assert_eq!(state.plugin_status.as_deref(), Some("building…"));
+    assert_eq!(status(&state).as_deref(), Some("building…"));
     state.clear_notice();
-    assert_eq!(state.plugin_status.as_deref(), Some("building…"));
+    assert_eq!(status(&state).as_deref(), Some("building…"));
     run_action(&mut state, &tx, "off", "");
-    assert_eq!(state.plugin_status, None);
+    assert_eq!(status(&state), None);
 }
 
 #[test]
@@ -241,11 +247,11 @@ end)
     );
     fire_select(&state);
     settle(&mut state, &tx);
-    assert_eq!(state.plugin_status.as_deref(), Some("sub=nil"));
+    assert_eq!(status(&state).as_deref(), Some("sub=nil"));
     state.move_down();
     fire_select(&state);
     settle(&mut state, &tx);
-    assert_eq!(state.plugin_status.as_deref(), Some("alpha.txt=1"));
+    assert_eq!(status(&state).as_deref(), Some("alpha.txt=1"));
 }
 
 #[test]
@@ -392,7 +398,7 @@ end)
     );
     // The start directory counts as entered.
     settle(&mut state, &tx);
-    let start = state.plugin_status.clone().unwrap();
+    let start = status(&state).unwrap();
     // `l` into sub, then `h` back out: `h` never went through `enter_dir`.
     state.enter_dir(dir.path().join("sub")).unwrap();
     settle(&mut state, &tx);
@@ -400,7 +406,7 @@ end)
     settle(&mut state, &tx);
     // Nothing changed: no event.
     settle(&mut state, &tx);
-    let status = state.plugin_status.clone().unwrap();
+    let status = status(&state).unwrap();
     assert_eq!(status.matches(',').count(), 2, "{status}");
     assert!(status.starts_with(&start));
     assert!(status.contains(",sub,"), "{status}");
@@ -502,7 +508,7 @@ end)
     assert!(matches!(msg, WorkerMsg::PluginJob { .. }));
     workers::merge(msg, &mut state);
     settle(&mut state, &tx);
-    assert_eq!(state.plugin_status.as_deref(), Some("ok:from-a-job"));
+    assert_eq!(status(&state).as_deref(), Some("ok:from-a-job"));
 }
 
 #[tokio::test]
@@ -582,6 +588,257 @@ fn a_previewer_without_a_match_is_refused_at_load() {
         )
         .unwrap_err();
     assert!(err.to_string().contains("extensions"), "{err}");
+}
+
+// ── Staying out of the user's way ─────────────────────────────────────────────
+
+/// Fires `on_fs_change`, which can arrive at any moment, and settles.
+fn fs_change(state: &mut AppState, tx: &mpsc::Sender<WorkerMsg>) {
+    let cwd = state.cwd.clone();
+    let engine = state.plugin_engine.as_ref().unwrap();
+    engine.fire_on_fs_change(state, &cwd);
+    settle(state, tx);
+}
+
+fn select(state: &mut AppState, name: &str) {
+    let index = state
+        .filtered_entries()
+        .position(|(_, e)| e.file_name == name);
+    state.selected = index.unwrap();
+}
+
+fn selected(state: &AppState) -> String {
+    state.selected_entry().unwrap().file_name.clone()
+}
+
+#[test]
+fn a_plugin_cannot_change_what_a_delete_prompt_deletes() {
+    let dir = fixture();
+    let (tx, _rx) = workers::channel();
+    let mut state = with_plugin(
+        dir.path(),
+        r#"trail.on_fs_change(function() trail.select("beta.txt") end)"#,
+    );
+    state
+        .config
+        .set_value("general.delete_mode", "permanent")
+        .unwrap();
+    select(&mut state, "alpha.txt");
+    actions::apply(Action::BeginDelete, &mut state).unwrap();
+    fs_change(&mut state, &tx);
+    assert_eq!(selected(&state), "alpha.txt", "the prompt still names it");
+
+    actions::apply(Action::ConfirmDelete, &mut state).unwrap();
+    settle(&mut state, &tx);
+    assert!(!dir.path().join("alpha.txt").exists());
+    assert!(dir.path().join("beta.txt").exists());
+}
+
+#[test]
+fn a_request_waits_for_the_prompt_and_then_applies() {
+    let dir = fixture();
+    let (tx, _rx) = workers::channel();
+    let mut state = with_plugin(
+        dir.path(),
+        r#"
+trail.on_fs_change(function()
+    trail.set_status("seen")
+    trail.select("beta.txt")
+    trail.select("gamma.md")
+end)
+"#,
+    );
+    select(&mut state, "alpha.txt");
+    settle(&mut state, &tx);
+    actions::apply(Action::BeginDelete, &mut state).unwrap();
+    fs_change(&mut state, &tx);
+    assert_eq!(
+        status(&state).as_deref(),
+        Some("seen"),
+        "this need not wait"
+    );
+    assert_eq!(selected(&state), "alpha.txt");
+
+    actions::apply(Action::CancelDelete, &mut state).unwrap();
+    settle(&mut state, &tx);
+    // Both, in order: the first one moving the selection does not make the
+    // second look out of date.
+    assert_eq!(selected(&state), "gamma.md");
+}
+
+#[test]
+fn a_waiting_request_about_here_is_dropped_once_the_user_has_moved() {
+    let dir = fixture();
+    let (tx, _rx) = workers::channel();
+    let mut state = with_plugin(
+        dir.path(),
+        r#"trail.on_fs_change(function() trail.command("rename renamed.txt") end)"#,
+    );
+    select(&mut state, "alpha.txt");
+    actions::apply(Action::EnterCommand, &mut state).unwrap();
+    fs_change(&mut state, &tx);
+    actions::apply(Action::ExitMode, &mut state).unwrap();
+    state.move_down();
+    settle(&mut state, &tx);
+    assert!(!dir.path().join("renamed.txt").exists());
+    assert!(dir.path().join("alpha.txt").exists());
+    assert!(dir.path().join("beta.txt").exists());
+}
+
+#[test]
+fn on_select_fires_when_the_selection_changes_and_not_when_a_file_does() {
+    let dir = fixture();
+    let (tx, _rx) = workers::channel();
+    let mut state = with_plugin(
+        dir.path(),
+        r#"
+local n = 0
+trail.on_select(function() n = n + 1; trail.set_status(tostring(n)) end)
+"#,
+    );
+    settle(&mut state, &tx);
+    assert_eq!(status(&state).as_deref(), Some("1"));
+    state.refresh().unwrap();
+    fs_change(&mut state, &tx);
+    assert_eq!(status(&state).as_deref(), Some("1"));
+    state.move_down();
+    settle(&mut state, &tx);
+    assert_eq!(status(&state).as_deref(), Some("2"));
+}
+
+#[test]
+fn commands_take_turns_and_a_chain_of_them_ends() {
+    let dir = fixture();
+    let (tx, _rx) = workers::channel();
+    let mut state = with_plugin(
+        dir.path(),
+        r#"
+trail.register_action("two", function()
+    trail.run({ "first" })
+    trail.command("git status")
+    trail.run({ "third" })
+end)
+"#,
+    );
+    run_action(&mut state, &tx, "two", "");
+    let mut programs = Vec::new();
+    let mut run = 0;
+    while let Some(command) = host::next_command(&mut state, run) {
+        let Action::RunExternal { argv, label, .. } = command else {
+            panic!("a command");
+        };
+        programs.push(label.unwrap_or_else(|| argv[0].clone()));
+        run += 1;
+    }
+    assert_eq!(programs, ["first", ":git status", "third"]);
+
+    run_action(&mut state, &tx, "two", "");
+    assert_eq!(host::next_command(&mut state, host::MAX_COMMANDS), None);
+    assert!(notice(&state).contains("3 dropped"), "{}", notice(&state));
+    assert_eq!(host::next_command(&mut state, 0), None);
+}
+
+#[test]
+fn a_plugins_setting_is_not_saved_by_the_users_config_write() {
+    let dir = fixture();
+    let (tx, _rx) = workers::channel();
+    let mut state = with_plugin(
+        dir.path(),
+        r#"
+trail.register_action("a", function() trail.set_config("sort_by", "size") end)
+trail.register_action("b", function() trail.command("set entry_details size") end)
+"#,
+    );
+    run_action(&mut state, &tx, "a", "");
+    run_action(&mut state, &tx, "b", "");
+    assert_eq!(state.sort.by, trail::app::sort::SortBy::Size);
+    assert_eq!(state.config.navigation.entry_details, "size");
+    assert!(state.settings.changes().is_empty());
+}
+
+#[test]
+fn saving_the_users_settings_needs_the_users_key_even_through_an_action() {
+    let dir = fixture();
+    let (tx, _rx) = workers::channel();
+    let mut state = with_plugin(
+        dir.path(),
+        r#"
+trail.register_action("save", function() trail.command("config write") end)
+trail.on_fs_change(function() trail.command("plugin save") end)
+"#,
+    );
+    fs_change(&mut state, &tx);
+    assert!(
+        notice(&state).contains("needs a key you press"),
+        "{}",
+        notice(&state)
+    );
+    run_action(&mut state, &tx, "save", "");
+    assert!(
+        notice(&state).contains("nothing to write"),
+        "{}",
+        notice(&state)
+    );
+}
+
+#[test]
+fn a_hook_can_open_the_panel_but_not_take_the_keyboard() {
+    let dir = fixture();
+    let (tx, _rx) = workers::channel();
+    let mut state = with_plugin(
+        dir.path(),
+        r#"trail.on_fs_change(function() trail.command("term new") end)"#,
+    );
+    state.terminal.attach(tx.clone());
+    fs_change(&mut state, &tx);
+    assert!(state.terminal.is_visible(), "{}", notice(&state));
+    assert!(!state.terminal.shell_focused());
+
+    // With the user typing in a shell, not even that.
+    let config = state.config.terminal.clone();
+    state.terminal.switch_focus(&config, dir.path()).unwrap();
+    fs_change(&mut state, &tx);
+    assert_eq!(state.terminal.sessions().len(), 1);
+    assert!(state.terminal.shell_focused());
+    assert!(notice(&state).contains("in use"), "{}", notice(&state));
+    state.terminal.close_active();
+}
+
+#[test]
+fn each_plugin_has_its_own_status_in_load_order() {
+    let dir = fixture();
+    let (tx, _rx) = workers::channel();
+    let mut state = with_plugin(
+        dir.path(),
+        r#"trail.register_action("one", function(t) trail.set_status(t) end)"#,
+    );
+    let engine = state.plugin_engine.as_mut().unwrap();
+    engine
+        .load_plugin_str(
+            "second",
+            r#"trail.register_action("two", function(t) trail.set_status(t) end)"#,
+        )
+        .unwrap();
+    run_action(&mut state, &tx, "two", "b");
+    run_action(&mut state, &tx, "one", "a");
+    assert_eq!(status(&state).as_deref(), Some("a · b"));
+    run_action(&mut state, &tx, "one", "");
+    assert_eq!(status(&state).as_deref(), Some("b"));
+}
+
+#[test]
+fn version_is_the_build_label_and_print_is_harmless() {
+    let dir = fixture();
+    let (tx, _rx) = workers::channel();
+    let mut state = with_plugin(
+        dir.path(),
+        r#"
+print("loading", 1, nil, {})
+trail.register_action("v", function() print("x"); return trail.version() end)
+"#,
+    );
+    run_action(&mut state, &tx, "v", "");
+    assert_eq!(notice(&state), trail::version::VERSION);
 }
 
 // ── Shipped plugins ───────────────────────────────────────────────────────────

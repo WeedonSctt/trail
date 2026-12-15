@@ -341,6 +341,11 @@ impl TerminalPanel {
         Ok(())
     }
 
+    /// Gives the keyboard back to the file list, leaving the panel as it is.
+    pub fn release_keyboard(&mut self) {
+        self.shell_focused = false;
+    }
+
     /// Switches to the shell `delta` tabs away, wrapping.
     pub fn cycle(&mut self, delta: isize) {
         let len = self.sessions.len();

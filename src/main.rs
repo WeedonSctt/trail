@@ -303,6 +303,13 @@ async fn run() -> Result<()> {
     // error, which the summary would bury.
     if run_result.is_ok() || cancelled {
         print_exit_summary(&state, cancelled);
+        // Plugins' background jobs end with Trail, except those that asked to
+        // finish; those get a line each, or the wait would look like a hang.
+        let waiting = state.plugins.jobs.stop_for_exit();
+        for line in &waiting {
+            let _ = writeln!(stdout(), "! {line}");
+        }
+        state.plugins.jobs.wait_for_rest().await;
     }
 
     // Re-surface real errors; treat "cancelled" as a clean exit. A copy still
@@ -404,9 +411,6 @@ fn load_configured(source: &config::ConfigSource) -> Result<(config::TrailConfig
 /// async worker tasks (highlight worker, image decode worker).
 fn refresh_preview(state: &mut AppState, registry: &PreviewRegistry, tx: &mpsc::Sender<WorkerMsg>) {
     if let Some(entry) = state.selected_entry().cloned() {
-        if let Some(engine) = &state.plugin_engine {
-            engine.fire_on_select(state, &entry);
-        }
         // Bumps the generation, and resets the scroll position only when this is
         // a different entry — a re-preview of the same path (filesystem watch,
         // `R`, hidden-file toggle) leaves the reader where they were.
@@ -544,7 +548,7 @@ async fn run_event_loop(
             refresh_preview(state, registry, &worker_tx);
         }
         if worker_drained {
-            after_worker_msgs(
+            finish_event(
                 terminal,
                 state,
                 registry,
@@ -624,7 +628,7 @@ async fn run_event_loop(
                         fs_watch_handle,
                         &prev_cwd,
                     );
-                    after_worker_msgs(
+                    finish_event(
                         terminal,
                         state,
                         registry,
@@ -717,7 +721,20 @@ fn handle_key_event(
     // shell's.
     match terminal::handle_key(state, &key) {
         KeyOutcome::NotMine => {}
-        KeyOutcome::Handled => return,
+        KeyOutcome::Handled => {
+            // Answering a question may be what plugins' requests waited for.
+            finish_event(
+                terminal,
+                state,
+                registry,
+                worker_tx,
+                git_cache,
+                fs_watch_handle,
+                &old_cwd,
+                title,
+            );
+            return;
+        }
         KeyOutcome::Quit { cancel } => {
             *should_quit = true;
             *cancelled = cancel;
@@ -772,9 +789,6 @@ fn handle_key_event(
         {
             refresh_preview(state, registry, worker_tx);
         }
-        // What plugins asked for while that ran: an action's handler, or a
-        // hook the action or the preview fired.
-        settle_plugins(state, registry, worker_tx);
     } else if key.kind == crossterm::event::KeyEventKind::Press && state.pending_nav_key.is_some() {
         // A keypress while a prefix was pending but produced no action —
         // cancel the sequence. Release/Repeat events are intentionally
@@ -786,10 +800,16 @@ fn handle_key_event(
         state.dirty = true;
     }
 
-    if state.cwd != old_cwd {
-        on_cwd_changed(state, worker_tx, git_cache, fs_watch_handle);
-    }
-    run_pending_external(terminal, state, registry, worker_tx, title);
+    finish_event(
+        terminal,
+        state,
+        registry,
+        worker_tx,
+        git_cache,
+        fs_watch_handle,
+        &old_cwd,
+        title,
+    );
 }
 
 /// Applies every request plugins queued, re-running the preview after each
@@ -804,11 +824,14 @@ fn settle_plugins(
     });
 }
 
-/// What a worker message can set in motion once it has been merged: plugin
-/// requests from a job callback or an `on_fs_change` hook, and whatever those
-/// requests do, such as a navigation or a command to run in the terminal.
+/// What follows every key and every batch of worker messages: plugins are told
+/// what changed and their requests applied, the watcher and git worker follow
+/// the directory, and commands that need the terminal run, one at a time.
+///
+/// `old_cwd` is the directory before the event. A command's return can make
+/// plugins ask for more, hence the loop; [`plugin::host::next_command`] ends it.
 #[allow(clippy::too_many_arguments)]
-fn after_worker_msgs(
+fn finish_event(
     terminal: &mut ratatui::Terminal<CrosstermBackend<io::Stdout>>,
     state: &mut AppState,
     registry: &PreviewRegistry,
@@ -818,11 +841,20 @@ fn after_worker_msgs(
     old_cwd: &std::path::Path,
     title: &mut WindowTitle,
 ) {
-    settle_plugins(state, registry, worker_tx);
-    if state.cwd != old_cwd {
-        on_cwd_changed(state, worker_tx, git_cache, fs_watch_handle);
+    let mut watched = old_cwd.to_owned();
+    let mut commands_run = 0;
+    loop {
+        settle_plugins(state, registry, worker_tx);
+        if state.cwd != watched {
+            watched = state.cwd.clone();
+            on_cwd_changed(state, worker_tx, git_cache, fs_watch_handle);
+        }
+        let Some(command) = plugin::host::next_command(state, commands_run) else {
+            break;
+        };
+        run_external(command, terminal, state, registry, worker_tx, title);
+        commands_run += 1;
     }
-    run_pending_external(terminal, state, registry, worker_tx, title);
 }
 
 /// Points the watcher and the git worker at the new directory.
@@ -845,25 +877,25 @@ fn on_cwd_changed(
     state.git = None;
 }
 
-/// Runs the pending external action (editor-open, `!shell`, `trail.run`), if
-/// any.
+/// Runs an external command: an editor-open, `!shell` or `trail.run`.
 ///
 /// `run_external` is synchronous (blocks until the child exits) but must run
 /// here on the UI thread because it manipulates terminal state.
-fn run_pending_external(
+fn run_external(
+    command: Action,
     terminal: &mut ratatui::Terminal<CrosstermBackend<io::Stdout>>,
     state: &mut AppState,
     registry: &PreviewRegistry,
     worker_tx: &mpsc::Sender<WorkerMsg>,
     title: &mut WindowTitle,
 ) {
-    if let Some(Action::RunExternal {
+    if let Action::RunExternal {
         argv,
         cwd,
         pause,
         label,
         opens,
-    }) = state.pending_external.take()
+    } = command
     {
         let argv_refs: Vec<&str> = argv.iter().map(|s| s.as_str()).collect();
         // The file's modification time either side of the editor is how the
