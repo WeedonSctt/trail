@@ -18,7 +18,7 @@ use mlua::IntoLuaMulti;
 use crate::actions::transfer::TransferReport;
 use crate::app::state::AppState;
 use crate::plugin::api::Event;
-use crate::plugin::request::Origin;
+use crate::plugin::request::{JobResult, Origin};
 use crate::plugin::results::{self, FinishedRun};
 
 /// What plugins were last told, and what they have yet to be.
@@ -40,6 +40,15 @@ pub(crate) struct Announced {
 enum Happened {
     Transfer(TransferReport),
     Run(FinishedRun),
+    JobNeverRan { id: u64, reason: String },
+}
+
+impl Announced {
+    /// Notes that job `id` could not be started, so that its `on_exit` is
+    /// called as it would be for one that failed.
+    pub(crate) fn job_never_ran(&mut self, id: u64, reason: String) {
+        self.happened.push(Happened::JobNeverRan { id, reason });
+    }
 }
 
 /// Who the host is acting for while it applies a request: the plugin that made
@@ -91,6 +100,13 @@ pub(crate) fn deliver(state: &mut AppState) {
     };
     for event in &happened {
         match event {
+            Happened::JobNeverRan { id, reason } => {
+                let result = JobResult {
+                    stderr: reason.clone(),
+                    ..JobResult::default()
+                };
+                engine.fire_job(state, *id, &result);
+            }
             Happened::Transfer(report) => {
                 if let Some(id) = report.origin.callback() {
                     engine.fire_callback(state, id, "on_done", |lua| {

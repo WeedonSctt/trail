@@ -60,6 +60,10 @@ pub(crate) fn install<'lua, 'scope>(
         "last_run",
         scope.create_function(move |lua, ()| last_run(lua, state))?,
     )?;
+    trail.set(
+        "jobs",
+        scope.create_function(move |lua, ()| jobs(lua, state))?,
+    )?;
     Ok(())
 }
 
@@ -70,6 +74,26 @@ pub fn transfers<'lua>(lua: &'lua Lua, state: &AppState) -> mlua::Result<Vec<Tab
         .active()
         .iter()
         .map(|active| results::active_transfer(lua, active))
+        .collect()
+}
+
+/// `trail.jobs()`: the background commands the calling plugin has running,
+/// oldest first.
+pub fn jobs<'lua>(lua: &'lua Lua, state: &AppState) -> mlua::Result<Vec<Table<'lua>>> {
+    let plugin = crate::plugin::api::registry_mut(lua)?.current.clone();
+    state
+        .plugins
+        .jobs
+        .running()
+        .iter()
+        .filter(|job| job.plugin == plugin)
+        .map(|job| {
+            let t = lua.create_table()?;
+            t.set("id", job.id)?;
+            t.set("title", job.title.as_deref())?;
+            t.set("elapsed", job.started.elapsed().as_secs_f64())?;
+            Ok(t)
+        })
         .collect()
 }
 

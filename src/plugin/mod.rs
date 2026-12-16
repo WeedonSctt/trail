@@ -17,6 +17,7 @@
 //! - `transfers` — copies and moves plugins ask for.
 //! - `places` — where the paths plugins give lead.
 //! - `files` — the requests that name files: marks and renames.
+//! - `capture` — running a job's command and reading its output.
 //! - [`jobs`] — commands running in the background for plugins.
 //! - [`previewer`] — declarative, command-backed preview providers.
 //!
@@ -26,6 +27,7 @@
 pub(crate) mod announce;
 pub mod api;
 pub mod bookmarks;
+pub(crate) mod capture;
 pub(crate) mod files;
 pub mod host;
 pub mod jobs;

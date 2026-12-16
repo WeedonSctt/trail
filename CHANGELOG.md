@@ -63,6 +63,8 @@ the commits said rather than what the users saw.
   bar and never over an existing file, and hear how every copy ended (`trail.on_transfer`).
 - Plugins can hear how a terminal command ended: `on_exit` for their own `trail.run`,
   `trail.on_run` for the user's `!` and `:git` commands.
+- A plugin's background job can show a progress bar, be cancelled, have a time limit, be fed
+  input, and pass its output on line by line.
 - Example plugins in `examples/plugins/`. Among them, `zip_targets` archives the marked files
   with `gz`, `number_files` numbers them with `gn`, `backup` copies them to a bookmarked
   directory with `gb`, and `test_status` keeps the last test result in the status bar.

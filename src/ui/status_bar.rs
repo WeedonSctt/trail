@@ -234,7 +234,7 @@ fn message(state: &AppState, styles: &theme::ThemeStyles) -> Option<(String, Sty
 }
 
 /// Standing information for the centre section outside Search Mode: how many
-/// entries are marked, transfers still running, and the plugin segment, as
+/// entries are marked, transfers and plugin jobs still running, and the plugin segment, as
 /// `3 marked · copying 3/10 · main +2`.
 ///
 /// The centre is otherwise empty there, and all of these have to stay visible
@@ -248,21 +248,30 @@ fn activity(state: &AppState, width: usize) -> Option<String> {
         .map(|(first, last)| format!("{} selected", last - first + 1));
     let mut parts: Vec<String> = selecting.into_iter().chain(marked).collect();
 
-    // What is left after the counts goes to the transfers, shared equally, so
-    // each bar drops its own details rather than being cut off by the elision.
+    // What is left after the counts goes to the transfers and the plugins' jobs,
+    // shared equally, so each bar drops its own details rather than being cut
+    // off by the elision.
     let transfers = state.transfers.active();
-    if !transfers.is_empty() {
-        let taken: usize = parts
-            .iter()
-            .map(|part| part.chars().count() + SEPARATOR.len())
-            .sum();
-        let each =
-            width.saturating_sub(taken + SEPARATOR.len() * (transfers.len() - 1)) / transfers.len();
+    let jobs: Vec<_> = state
+        .plugins
+        .jobs
+        .running()
+        .iter()
+        .filter(|job| job.title.is_some())
+        .collect();
+    let bars = transfers.len() + jobs.len();
+    let taken: usize = parts
+        .iter()
+        .map(|part| part.chars().count() + SEPARATOR.len())
+        .sum();
+    let separators = SEPARATOR.len() * bars.saturating_sub(1);
+    if let Some(each) = width.saturating_sub(taken + separators).checked_div(bars) {
         parts.extend(
             transfers
                 .iter()
                 .map(|t| crate::actions::progress::describe(t.kind, &t.progress, each)),
         );
+        parts.extend(jobs.iter().filter_map(|job| job.describe(each)));
     }
     parts.extend(
         state

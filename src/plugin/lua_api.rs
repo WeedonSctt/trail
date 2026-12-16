@@ -392,6 +392,31 @@ impl PluginEngine {
         self.fire_callback(state, id, "job callback", |lua| {
             results::job(lua, id, result)?.into_lua_multi(lua)
         });
+        let output = self
+            .lua
+            .app_data_mut::<Callbacks>()
+            .and_then(|mut callbacks| callbacks.outputs.remove(&id));
+        if let Some(hook) = output {
+            let _ = self.lua.remove_registry_value(hook.key);
+        }
+    }
+
+    /// Calls the `on_output` callback of job `id` with lines of its stdout.
+    pub fn fire_job_output(&self, state: &AppState, id: u64, lines: Vec<String>) {
+        let found = self.lua.app_data_ref::<Callbacks>().and_then(|callbacks| {
+            let hook = callbacks.outputs.get(&id)?;
+            let f = self.lua.registry_value::<Function>(&hook.key).ok()?;
+            Some((hook.plugin.clone(), f))
+        });
+        let Some((plugin, f)) = found else {
+            return;
+        };
+        let call = lines
+            .into_lua_multi(&self.lua)
+            .and_then(|args| self.invoke(state, &plugin, Cause::Callback, f, args));
+        if let Err(e) = call {
+            self.report(&plugin, "on_output", &e);
+        }
     }
 
     // ── What the host reads back ────────────────────────────────────────────

@@ -1105,6 +1105,7 @@ fn the_shipped_plugins_load() {
             "test_status",
             include_str!("../../examples/plugins/test_status.lua"),
         ),
+        ("upload", include_str!("../../examples/plugins/upload.lua")),
     ];
     // All of them at once, as a user enabling every example would: they must
     // not collide with each other or with the default keymap.

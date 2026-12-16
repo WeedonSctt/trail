@@ -64,6 +64,15 @@ pub enum WorkerMsg {
         result: crate::plugin::request::JobResult,
     },
 
+    /// A job that a plugin wants the output of has printed some lines. Sent at
+    /// most about ten times a second.
+    PluginJobOutput {
+        /// The id `trail.spawn` returned.
+        id: u64,
+        /// Complete lines of its stdout, in order.
+        lines: Vec<String>,
+    },
+
     /// Git repository state for `path` has been computed.
     ///
     /// `file_statuses` maps entry filenames to their git status for the
@@ -186,6 +195,12 @@ pub fn merge(msg: WorkerMsg, state: &mut AppState) {
             // The callback's requests are applied by the caller's plugin
             // settle, like any hook's.
             state.dirty = true;
+        }
+
+        WorkerMsg::PluginJobOutput { id, lines } => {
+            if let Some(engine) = &state.plugin_engine {
+                engine.fire_job_output(state, id, lines);
+            }
         }
 
         WorkerMsg::Git {

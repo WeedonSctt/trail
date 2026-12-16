@@ -144,8 +144,9 @@ So the host applies requests that change the view, the marks, the settings or fi
 Trail is **settled**: in Navigation Mode, with no delete prompt and no terminal panel question
 on screen. Otherwise they are **held**, in order, and applied when Trail next settles.
 
-- **Never held:** `notify`, `error`, `set_status`, `log`, `yank` and `spawn`, and of the
-  planned ones `cancel`, `progress`, `set_title`, `set_summary` and `save_options`. None
+- **Never held:** `notify`, `error`, `set_status`, `log`, `yank`, `marks_used`,
+  `spawn`, `cancel` and `progress`, and of the
+  planned ones `set_title`, `set_summary` and `save_options`. None
   changes what a key will do.
 - **Dropped instead of applied late:** a held request that means "here" (`select`, `move`,
   `go_parent`, `back`, `forward`, `command`, `run`, `close_tab` without a number) if the directory or
@@ -218,7 +219,7 @@ planned ones `"tab_change"`, `"terminal"` and `"quit"`.
 | `trail.last_run()` | §4.11 |
 | `trail.bookmarks()`, `trail.resolve(path)`, `trail.history()` **planned** | §4.12 |
 | `trail.terminal()` **planned** | §4.13 |
-| `trail.jobs()` **planned** | §4.7 |
+| `trail.jobs()` | §4.7 |
 
 A plugin that wants to run on an older Trail checks for the function itself:
 `if trail.marks then … end`. There is no separate API version number to keep in step.
@@ -337,7 +338,7 @@ doesn't — the *work* does. `trail.spawn` returns a job id. A result for a sele
 user has already left is the plugin's to check (`trail.selection()` is right there),
 and the shipped examples show how.
 
-#### Long jobs **planned**
+#### Long jobs
 
 ```lua
 local id
@@ -364,16 +365,19 @@ id = trail.spawn{
 | `trail.jobs()` | the calling plugin's running jobs: `{ id, title, elapsed }` |
 
 `result` gains `cancelled`, `timed_out` and `truncated`. Stdout and stderr are each kept up to
-1 MiB (built, with `truncated`).
+1 MiB.
 
-The bar is the one transfers draw. `progress::describe` takes a `TransferKind` and measures in
-bytes, so it is split: a part that lays out a word, a fraction and details in a given width,
-and the transfer-specific part that fills them in.
+The bar is the one transfers draw: `progress::lay_out` takes a word, a percentage and details
+and fits them in a width, and `progress::describe` fills them in for a transfer.
 
-Built already: jobs run through `tokio::process` with `kill_on_drop`, as previewers do. That is
+A carriage return ends a line as well as a line feed, because that is how a tool redraws its own
+progress. A job that cannot start, for an unknown bookmark in `cwd`, still has its `on_exit`
+called.
+
+Jobs run through `tokio::process` with `kill_on_drop`, as previewers do. That is
 what makes cancelling, streaming and timeouts possible, and a running job does not hold one of
 the 32 blocking threads that previews, git status and copies share. At most eight jobs run at
-once; the rest queue. `wait_on_exit` is built too.
+once; the rest queue.
 
 ### 4.8 Utilities
 
@@ -753,7 +757,7 @@ them from step 0 on.
 | 0, **done** | §3.4 to §3.6, and the faults in §7 | changes behaviour, so it comes before a release; everything after needs the cause and the holding rule |
 | 1, **done** | Marks, `targets`, visual bindings, `@`, `rename` (§4.5, §4.9) | the most useful step: plugins that work on many files |
 | 2, **done** | Transfers (§4.10), command results (§4.11) | the two one-off events share §3.7's queue |
-| 3 | Long jobs (§4.7) | splits the progress bar, which step 2 has just put in front of plugins |
+| 3, **done** | Long jobs (§4.7) | splits the progress bar, which step 2 has just put in front of plugins |
 | 4 | Bookmarks and jumps, tabs, settings (§4.12, §4.14, §4.15) | small, and independent of each other |
 | 5 | Terminal panel (§4.13) | the most to test by hand |
 | 6 | Exit summary, window title, `on_quit`, previewer rules (§4.6, §4.16) | finishing touches |

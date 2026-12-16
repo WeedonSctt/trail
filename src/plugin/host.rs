@@ -27,7 +27,7 @@ use crate::app::state::AppState;
 use crate::input::command_parser::{self, ParsedCommand};
 use crate::plugin::announce::{self, Announced};
 use crate::plugin::files::{self, Relist};
-use crate::plugin::jobs::{JobSpec, Jobs};
+use crate::plugin::jobs::Jobs;
 use crate::plugin::places::{is_relative, locate};
 use crate::plugin::request::{
     Cause, CommandSpec, Origin, PluginRequest, QueuedRequest, TransferPlan,
@@ -126,7 +126,7 @@ pub fn settle(
             if !matches!(queued.request, PluginRequest::Rename { .. }) {
                 files::relist(state);
             }
-            visible |= changes_view(&queued.request);
+            visible |= must_wait(&queued.request);
             apply(queued, state, worker_tx);
         }
         files::relist(state);
@@ -161,7 +161,8 @@ fn is_settled(state: &AppState) -> bool {
     state.mode == Mode::Navigation && !state.pending_delete && state.terminal.pending().is_none()
 }
 
-/// Whether a request could change what the user's next key does.
+/// Whether a request could change what the user's next key does. Those that
+/// cannot do not change the listing or the preview either.
 ///
 /// A delete prompt is the sharp case: `y` deletes whatever is selected or
 /// marked when it is pressed, not what the prompt named when it appeared.
@@ -173,7 +174,9 @@ fn must_wait(request: &PluginRequest) -> bool {
             | PluginRequest::SetStatus(_)
             | PluginRequest::Yank(_)
             | PluginRequest::MarksUsed(_)
-            | PluginRequest::Spawn { .. }
+            | PluginRequest::Spawn(_)
+            | PluginRequest::Cancel(_)
+            | PluginRequest::Progress { .. }
     )
 }
 
@@ -271,19 +274,6 @@ pub fn next_command(state: &mut AppState, already_run: usize) -> Option<Action> 
         "plugins: stopped after {MAX_COMMANDS} commands in a row ({dropped} dropped)"
     ));
     None
-}
-
-/// Whether a request can change the listing or the preview, as opposed to
-/// only the status bar or the clipboard.
-fn changes_view(request: &PluginRequest) -> bool {
-    !matches!(
-        request,
-        PluginRequest::Notify(_)
-            | PluginRequest::Error(_)
-            | PluginRequest::SetStatus(_)
-            | PluginRequest::Yank(_)
-            | PluginRequest::Spawn { .. }
-    )
 }
 
 /// Applies one request, keeping any terminal command it starts in turn behind
@@ -442,23 +432,29 @@ fn apply_request(queued: QueuedRequest, state: &mut AppState, worker_tx: &mpsc::
             });
             state.dirty = true;
         }
-        PluginRequest::Spawn {
-            id,
-            cmd,
-            cwd,
-            wait_on_exit,
-        } => {
-            let spec = JobSpec {
-                id,
-                plugin: plugin.to_owned(),
-                cmd,
-                shell: state.config.general.shell.clone(),
-                cwd: cwd.map_or_else(|| state.cwd.clone(), |c| resolve(&state.cwd, &c)),
-                wait_on_exit,
+        PluginRequest::Spawn(job) => {
+            let id = job.id;
+            let cwd = match &job.cwd {
+                Some(dir) => locate(state, dir),
+                None => Ok(state.cwd.clone()),
             };
-            if let Err(e) = state.plugins.jobs.start(spec, worker_tx.clone()) {
-                state.set_error(format!("plugin {plugin}: spawn: {e}"));
+            let shell = state.config.general.shell.clone();
+            let started = cwd.and_then(|cwd| {
+                let tx = worker_tx.clone();
+                state.plugins.jobs.start(job, plugin, shell, cwd, tx)
+            });
+            match started {
+                Ok(()) => state.dirty = true,
+                Err(reason) => {
+                    state.set_error(format!("plugin {plugin}: spawn: {reason}"));
+                    // A plugin waiting for `on_exit` would wait for ever.
+                    state.plugins.announced.job_never_ran(id, reason);
+                }
             }
+        }
+        PluginRequest::Cancel(id) => state.plugins.jobs.cancel(plugin, id),
+        PluginRequest::Progress { id, progress } => {
+            state.dirty |= state.plugins.jobs.set_progress(plugin, id, progress);
         }
         PluginRequest::Notify(text) => state.notify(text),
         PluginRequest::Error(text) => state.set_error(text),

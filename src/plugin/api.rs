@@ -125,6 +125,8 @@ pub(crate) struct Queue(pub Vec<QueuedRequest>);
 pub(crate) struct Callbacks {
     next_id: u64,
     pub waiting: HashMap<u64, Hook>,
+    /// `on_output` of jobs still running, called any number of times.
+    pub outputs: HashMap<u64, Hook>,
 }
 
 /// The message a read function raises when called outside a hook.
@@ -144,6 +146,7 @@ pub(crate) const READ_FUNCTIONS: &[&str] = &[
     "targets",
     "transfers",
     "last_run",
+    "jobs",
 ];
 
 /// Builds the `trail` global and the app data the engine relies on.
@@ -180,7 +183,7 @@ pub(crate) fn install_read_stubs(lua: &Lua, trail: &Table) -> mlua::Result<()> {
     Ok(())
 }
 
-fn registry_mut(lua: &Lua) -> mlua::Result<mlua::AppDataRefMut<'_, Registry>> {
+pub(crate) fn registry_mut(lua: &Lua) -> mlua::Result<mlua::AppDataRefMut<'_, Registry>> {
     lua.app_data_mut::<Registry>()
         .ok_or_else(|| mlua::Error::RuntimeError("plugin registry missing".to_owned()))
 }
@@ -234,6 +237,13 @@ pub(crate) fn callback(lua: &Lua, f: Function) -> mlua::Result<u64> {
 fn callbacks_mut(lua: &Lua) -> mlua::Result<mlua::AppDataRefMut<'_, Callbacks>> {
     lua.app_data_mut::<Callbacks>()
         .ok_or_else(|| mlua::Error::RuntimeError("callback table missing".to_owned()))
+}
+
+/// Keeps `f` as the function to give job `id`'s output to, until it ends.
+pub(crate) fn keep_output(lua: &Lua, id: u64, f: Function) -> mlua::Result<()> {
+    let hook = hook(lua, f)?;
+    callbacks_mut(lua)?.outputs.insert(id, hook);
+    Ok(())
 }
 
 /// Registers `f` for `event`, after every hook already there.

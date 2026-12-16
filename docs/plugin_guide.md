@@ -147,7 +147,7 @@ Trail uses the key, or because the action does not exist — is reported at star
 
 Free in the default keymap: `a`, `b`, `c`, `e`, `f`, `i`, `n`, `r`, `w`, `x`, `z`, every
 capital except `G`, `J`, `K`, `R` and `U`, and any `g` sequence other than `gg`.
-(The built-in `bookmarks` plugin takes `b`; the examples take `gs`, `gv`, `gV`, `gz`, `gn`, `gb` and `g-`.)
+(The built-in `bookmarks` plugin takes `b`; the examples take `gs`, `gv`, `gV`, `gz`, `gn`, `gb`, `gu`, `gU` and `g-`.)
 
 ### Plugins written for Trail before 1.10
 
@@ -299,7 +299,7 @@ seconds. The command's output went to the terminal, so it is not in `result`. Us
 If the user is in the middle of something — answering a delete prompt, typing a search or a
 `:` command, selecting a range, or using the tab panel — a write waits until they are done.
 Otherwise a background job that moved the selection could change what their `y` deletes.
-Messages, `set_status`, `yank`, `marks_used` and `spawn` never wait.
+Messages, `set_status`, `yank`, `marks_used`, `spawn`, `cancel` and `progress` never wait.
 
 A waiting write that depends on where the user is (`select`, `move`, `go_parent`, `back`,
 `forward`, `command`, `run` without a `cwd`, `close_tab`) is dropped if they have moved to another entry or
@@ -327,9 +327,14 @@ If hooks keep triggering each other — `on_enter_dir` navigating, which fires
 local id = trail.spawn{
     cmd = { "git", "log", "-1", "--format=%s" },
     cwd = trail.cwd().path,          -- optional; the current directory by default
+    title = "reading the log",       -- optional; shows the job in the status bar
+    stdin = "text",                  -- optional; fed to the command
+    timeout_ms = 10000,              -- optional; stops it after that long
     wait_on_exit = false,            -- optional; see below
+    on_output = function(lines) end, -- optional; see "Long jobs"
     on_exit = function(result)       -- optional
-        -- result = { ok, code, stdout, stderr, truncated, id }
+        -- result = { id, ok, code, stdout, stderr, truncated,
+        --            cancelled, timed_out, dropped_lines }
         trail.set_status(result.stdout)
     end,
 }
@@ -342,6 +347,22 @@ is about the selection, check the selection is still the one you asked about. Se
 
 Eight jobs run at once; more wait their turn. Each keeps the first 1 MiB of `stdout` and of
 `stderr`, and `truncated` says whether there was more.
+
+### Long jobs
+
+A job with a `title` is shown in the status bar, beside Trail's own copies. Without one it is
+silent.
+
+| Call | Does |
+|---|---|
+| `trail.progress(id, { done, total, text })` | moves the job's bar: `uploading ▕████░░░░░░▏ 42% · photo.jpg`. Without a `total` there is no bar, only `text` |
+| `trail.cancel(id)` | stops the job. Its `on_exit` is called with `cancelled = true` and what it had printed |
+| `trail.jobs()` | your plugin's running jobs, oldest first: `{ id, title, elapsed }`, `elapsed` in seconds |
+
+`on_output` gets the lines of `stdout` as they arrive, in batches, at most ten times a second.
+A carriage return ends a line too, so a tool that redraws its own percentage works. If your
+plugin falls far behind, the oldest lines are dropped and `dropped_lines` says how many. A
+plugin can cancel and move only its own jobs. See `examples/plugins/upload.lua`.
 
 **Closing Trail stops running jobs.** Set `wait_on_exit = true` for one that has to finish,
 such as an upload: Trail then waits for it and says so in the shell. Its `on_exit` is not
@@ -387,6 +408,7 @@ add its name to `[plugins] enabled`.
 | `number_files.lua` | `gn` renames them `001-…`, `002-…` — `trail.rename` |
 | `backup.lua` | `gb` copies them to the directory bookmarked as `backup` — `transfer`, `on_done` |
 | `test_status.lua` | the last `!cargo test` result stays in the status bar — `on_run` |
+| `upload.lua` | `gu` uploads with rclone, `gU` stops it — a progress bar, `on_output`, `cancel` |
 | `jump_back.lua` | `g-` toggles between the last two directories — plugin state across events |
 
 The built-in `bookmarks` plugin binds `b` to bookmark the current directory.

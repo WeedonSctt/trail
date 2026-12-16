@@ -303,3 +303,110 @@ fn a_run_in_a_directory_that_is_not_there_is_not_started_elsewhere() {
     assert_eq!(state.pending_external, None);
     assert!(notice(&state).contains("no bookmark"), "{}", notice(&state));
 }
+
+// ── Background jobs ───────────────────────────────────────────────────────────
+
+/// Merges worker messages, settling after each, until `done` or half a minute.
+async fn drive(
+    state: &mut AppState,
+    tx: &mpsc::Sender<WorkerMsg>,
+    rx: &mut mpsc::Receiver<WorkerMsg>,
+    done: impl Fn(&AppState) -> bool,
+) {
+    while !done(state) {
+        let message = tokio::time::timeout(Duration::from_secs(30), rx.recv())
+            .await
+            .expect("nothing more happened")
+            .expect("the channel is open");
+        workers::merge(message, state);
+        settle(state, tx);
+    }
+}
+
+#[tokio::test]
+async fn a_jobs_output_arrives_and_moves_its_bar() {
+    let dir = fixture();
+    let (tx, mut rx) = workers::channel();
+    let mut state = with_plugin(
+        dir.path(),
+        r#"
+local id, seen = nil, {}
+trail.register_action("go", function()
+    id = trail.spawn{
+        cmd = { "sort" }, stdin = "b\na\n", title = "sorting",
+        on_output = function(lines)
+            for _, line in ipairs(lines) do table.insert(seen, line) end
+            trail.progress(id, { done = #seen, total = 4, text = "lines" })
+        end,
+        on_exit = function(r) trail.set_status(table.concat(seen, "") .. " " .. r.dropped_lines) end,
+    }
+end)
+trail.register_action("jobs", function()
+    local jobs = trail.jobs()
+    return #jobs .. " " .. (jobs[1] and jobs[1].title or "")
+end)
+"#,
+    );
+    run_action(&mut state, &tx, "go", "");
+    run_action(&mut state, &tx, "jobs", "");
+    assert_eq!(notice(&state), "1 sorting");
+
+    let halfway = |state: &AppState| {
+        let job = state.plugins.jobs.running().first();
+        job.and_then(|job| job.describe(80)).as_deref() == Some("sorting ▕█████░░░░░▏ 50% · lines")
+    };
+    drive(&mut state, &tx, &mut rx, halfway).await;
+    drive(&mut state, &tx, &mut rx, |state| status(state).is_some()).await;
+    assert_eq!(status(&state).as_deref(), Some("ab 0"));
+    run_action(&mut state, &tx, "jobs", "");
+    assert_eq!(notice(&state), "0 ");
+}
+
+#[tokio::test]
+async fn a_plugin_can_cancel_its_job() {
+    let dir = fixture();
+    let (tx, mut rx) = workers::channel();
+    let slow = if cfg!(windows) {
+        r#"{ "ping", "-n", "60", "127.0.0.1" }"#
+    } else {
+        r#"{ "sleep", "60" }"#
+    };
+    let source = format!(
+        r#"
+local id
+trail.register_action("go", function()
+    id = trail.spawn{{ cmd = {slow}, on_exit = function(r)
+        trail.set_status("cancelled " .. tostring(r.cancelled))
+    end }}
+end)
+trail.register_action("stop", function() trail.cancel(id) end)
+"#
+    );
+    let mut state = with_plugin(dir.path(), &source);
+    run_action(&mut state, &tx, "go", "");
+    run_action(&mut state, &tx, "stop", "");
+    drive(&mut state, &tx, &mut rx, |state| status(state).is_some()).await;
+    assert_eq!(status(&state).as_deref(), Some("cancelled true"));
+    assert!(state.plugins.jobs.running().is_empty());
+}
+
+#[tokio::test]
+async fn a_job_that_cannot_start_still_answers() {
+    let dir = fixture();
+    let (tx, _rx) = workers::channel();
+    let mut state = with_plugin(
+        dir.path(),
+        r#"
+trail.register_action("go", function()
+    trail.spawn{ cmd = "echo hi", cwd = "@nobody", on_exit = function(r)
+        trail.set_status(tostring(r.ok) .. " " .. r.stderr)
+    end }
+end)
+"#,
+    );
+    run_action(&mut state, &tx, "go", "");
+    assert_eq!(
+        status(&state).as_deref(),
+        Some("false no bookmark named 'nobody'")
+    );
+}

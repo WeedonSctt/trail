@@ -6,10 +6,12 @@
 //! See `docs/plugin_api_plan.md` §4.3.
 
 use std::path::PathBuf;
+use std::time::Duration;
 
 use mlua::{Function, Lua, Table, Value};
 
-use crate::plugin::api::{callback, keep_callback, next_id, push};
+use crate::plugin::api::{callback, keep_callback, keep_output, next_id, push};
+use crate::plugin::jobs::{JobProgress, JobSpec};
 use crate::plugin::request::{CommandSpec, PluginRequest};
 
 /// Reads a command: a string runs through the shell, a table is an argv.
@@ -221,23 +223,45 @@ pub(crate) fn install_writes(lua: &Lua, trail: &Table) -> mlua::Result<()> {
         "spawn",
         lua.create_function(|lua, spec: Table| {
             let cmd = command_spec(spec.get("cmd")?, "spawn `cmd`")?;
-            let cwd: Option<String> = spec.get("cwd")?;
-            let wait_on_exit: Option<bool> = spec.get("wait_on_exit")?;
             let on_exit: Option<Function> = spec.get("on_exit")?;
+            let on_output: Option<Function> = spec.get("on_output")?;
+            let timeout_ms: Option<u64> = spec.get("timeout_ms")?;
+            let wait_on_exit: Option<bool> = spec.get("wait_on_exit")?;
             let id = next_id(lua)?;
+            let job = JobSpec {
+                id,
+                cmd,
+                cwd: spec.get("cwd")?,
+                title: spec.get("title")?,
+                wants_output: on_output.is_some(),
+                stdin: spec.get("stdin")?,
+                timeout: timeout_ms.map(Duration::from_millis),
+                wait_on_exit: wait_on_exit.unwrap_or(false),
+            };
             if let Some(f) = on_exit {
                 keep_callback(lua, id, f)?;
             }
-            push(
-                lua,
-                PluginRequest::Spawn {
-                    id,
-                    cmd,
-                    cwd: cwd.map(PathBuf::from),
-                    wait_on_exit: wait_on_exit.unwrap_or(false),
-                },
-            )?;
+            if let Some(f) = on_output {
+                keep_output(lua, id, f)?;
+            }
+            push(lua, PluginRequest::Spawn(job))?;
             Ok(id)
+        })?,
+    )?;
+    trail.set(
+        "cancel",
+        lua.create_function(|lua, id: u64| push(lua, PluginRequest::Cancel(id)))?,
+    )?;
+    trail.set(
+        "progress",
+        lua.create_function(|lua, (id, spec): (u64, Table)| {
+            let done: Option<f64> = spec.get("done")?;
+            let progress = JobProgress {
+                done: done.unwrap_or(0.0),
+                total: spec.get("total")?,
+                text: spec.get("text")?,
+            };
+            push(lua, PluginRequest::Progress { id, progress })
         })?,
     )?;
     Ok(())

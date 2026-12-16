@@ -189,30 +189,38 @@ pub fn describe(kind: TransferKind, progress: &Progress, width: usize) -> String
         );
     }
 
-    let percent = progress.percent();
-    let filled = (percent * BAR_CELLS / 100) as usize;
-    let bar = format!(
-        "▕{}{}▏",
-        "█".repeat(filled),
-        "░".repeat(BAR_CELLS as usize - filled)
-    );
-    let bytes = format_bytes_of(progress.bytes_done, progress.bytes_total);
-    let files_left = progress.files_total.saturating_sub(progress.files_done);
-    let files = match files_left {
-        0 => None,
-        1 => Some("1 file left".to_owned()),
-        n => Some(format!("{n} files left")),
-    };
-
-    let mut forms = Vec::new();
-    if let Some(files) = &files {
-        forms.push(format!("{verb} {bar} {percent}% · {bytes} · {files}"));
+    let mut details = vec![format_bytes_of(progress.bytes_done, progress.bytes_total)];
+    match progress.files_total.saturating_sub(progress.files_done) {
+        0 => {}
+        1 => details.push("1 file left".to_owned()),
+        n => details.push(format!("{n} files left")),
     }
-    forms.push(format!("{verb} {bar} {percent}% · {bytes}"));
-    forms.push(format!("{verb} {bar} {percent}%"));
-    let shortest = format!("{verb} {percent}%");
-    forms
-        .into_iter()
+    lay_out(verb, Some(progress.percent()), &details, width)
+}
+
+/// One running thing in at most `width` columns: a word for it, a bar when
+/// there is a percentage, then the details: `word ▕███░░░░░░░▏ 30% · a · b`.
+///
+/// Narrower, it drops the details from the last, then the bar. The word and
+/// the percentage always stay.
+pub fn lay_out(word: &str, percent: Option<u64>, details: &[String], width: usize) -> String {
+    let (head, shortest) = match percent {
+        Some(percent) => {
+            let filled = (percent.min(100) * BAR_CELLS / 100) as usize;
+            let bar = "█".repeat(filled) + &"░".repeat(BAR_CELLS as usize - filled);
+            (
+                format!("{word} ▕{bar}▏ {percent}%"),
+                format!("{word} {percent}%"),
+            )
+        }
+        None => (word.to_owned(), word.to_owned()),
+    };
+    (0..=details.len())
+        .rev()
+        .map(|kept| {
+            let parts = std::iter::once(&head).chain(&details[..kept]);
+            parts.map(String::as_str).collect::<Vec<_>>().join(" · ")
+        })
         .find(|form| form.chars().count() <= width)
         .unwrap_or(shortest)
 }

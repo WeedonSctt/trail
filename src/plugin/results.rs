@@ -41,6 +41,9 @@ pub(crate) fn job<'lua>(lua: &'lua Lua, id: u64, result: &JobResult) -> mlua::Re
     t.set("stdout", result.stdout.as_str())?;
     t.set("stderr", result.stderr.as_str())?;
     t.set("truncated", result.truncated)?;
+    t.set("cancelled", result.cancelled)?;
+    t.set("timed_out", result.timed_out)?;
+    t.set("dropped_lines", result.dropped_lines)?;
     Ok(t)
 }
 

@@ -9,6 +9,7 @@
 use std::path::PathBuf;
 
 use crate::actions::transfer::TransferKind;
+use crate::plugin::jobs::{JobProgress, JobSpec};
 
 /// How a command a plugin runs is spelled.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -175,16 +176,16 @@ pub enum PluginRequest {
         /// The callback to give the result to.
         on_done: Option<u64>,
     },
-    /// Run a command in the background and report back to job `id`.
-    Spawn {
-        /// The job id handed back to Lua, which keys the `on_exit` callback.
+    /// Run a command in the background.
+    Spawn(JobSpec),
+    /// Stop a background command the plugin started.
+    Cancel(u64),
+    /// Say how far a background command has got.
+    Progress {
+        /// The job.
         id: u64,
-        /// What to run.
-        cmd: CommandSpec,
-        /// Working directory; the current directory when `None`.
-        cwd: Option<PathBuf>,
-        /// Whether closing Trail waits for it, instead of stopping it.
-        wait_on_exit: bool,
+        /// How far it has got.
+        progress: JobProgress,
     },
     /// Show a notice.
     Notify(String),
@@ -195,7 +196,7 @@ pub enum PluginRequest {
 }
 
 /// What a finished job reports back to its `on_exit` callback.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct JobResult {
     /// Whether the command ran and exited with status zero.
     pub ok: bool,
@@ -208,17 +209,10 @@ pub struct JobResult {
     pub stderr: String,
     /// Whether either stream was longer than Trail keeps.
     pub truncated: bool,
-}
-
-impl JobResult {
-    /// A result for a command that never ran.
-    pub(crate) fn failed(reason: String) -> Self {
-        Self {
-            ok: false,
-            code: None,
-            stdout: String::new(),
-            stderr: reason,
-            truncated: false,
-        }
-    }
+    /// Whether the plugin stopped it.
+    pub cancelled: bool,
+    /// Whether it was stopped for running past its time limit.
+    pub timed_out: bool,
+    /// How many lines never reached `on_output`, because it fell behind.
+    pub dropped_lines: usize,
 }
