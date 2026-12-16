@@ -960,38 +960,52 @@ fn expand_destination(state: &mut AppState, kind: TransferKind, dest: &str) -> O
 /// config directory, which is then remembered so the next start loads it —
 /// a written setting that the next start ignored would be worse than none.
 fn write_config(state: &mut AppState) {
-    use crate::config::persist;
-
     if state.settings.changes().is_empty() {
         state.notify("nothing to write — no :set changes this session");
         return;
     }
-    let config_dir = crate::paths::config_dir();
-    let Some(path) = persist::target_file(state.settings.file.as_deref(), config_dir.as_deref())
-    else {
-        state.set_error("config: no config file loaded, and no config directory to create one in");
-        return;
-    };
-    if let Err(e) = persist::write_settings(&path, state.settings.changes()) {
-        state.set_error(format!("config: {e}"));
-        return;
+    let changes = state.settings.changes().to_vec();
+    match save_settings(state, &changes) {
+        Ok(path) => {
+            state.settings.clear();
+            state.notify(format!(
+                "wrote {} setting(s) to {}",
+                changes.len(),
+                crate::pathfmt::display(&path)
+            ));
+        }
+        Err(e) => state.set_error(format!("config: {e}")),
     }
+}
 
-    let count = state.settings.changes().len();
-    state.settings.clear();
-    let shown = crate::pathfmt::display(&path);
+/// Writes `changes`, as `(section.key, value)`, into the config file, and
+/// returns which file that was.
+///
+/// # Errors
+///
+/// Returns what went wrong, for the status bar.
+pub(crate) fn save_settings(
+    state: &mut AppState,
+    changes: &[(String, String)],
+) -> Result<PathBuf, String> {
+    use crate::config::persist;
+
+    let config_dir = crate::paths::config_dir();
+    let path = persist::target_file(state.settings.file.as_deref(), config_dir.as_deref())
+        .ok_or("no config file loaded, and no config directory to create one in")?;
+    persist::write_settings(&path, changes).map_err(|e| e.to_string())?;
     if state.settings.file.is_none() {
         if let Some(state_file) = state.settings.remember_in.clone() {
-            if let Err(e) = crate::config::last_used::remember(&state_file, &path) {
-                state.set_error(format!(
-                    "config: wrote {shown}, but could not remember it for next time: {e}"
-                ));
-                return;
-            }
+            crate::config::last_used::remember(&state_file, &path).map_err(|e| {
+                format!(
+                    "wrote {}, but could not remember it for next time: {e}",
+                    crate::pathfmt::display(&path)
+                )
+            })?;
         }
-        state.settings.file = Some(path);
+        state.settings.file = Some(path.clone());
     }
-    state.notify(format!("wrote {count} setting(s) to {shown}"));
+    Ok(path)
 }
 
 /// Unmarks everything, saying how many marks went. Silent when there were

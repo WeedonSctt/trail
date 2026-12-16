@@ -28,7 +28,8 @@ use crate::input::command_parser::{self, ParsedCommand};
 use crate::plugin::announce::{self, Announced};
 use crate::plugin::files::{self, Relist};
 use crate::plugin::jobs::Jobs;
-use crate::plugin::places::{is_relative, locate};
+use crate::plugin::options;
+use crate::plugin::places::{self, is_relative, locate};
 use crate::plugin::request::{
     Cause, CommandSpec, Origin, PluginRequest, QueuedRequest, TransferPlan,
 };
@@ -84,6 +85,7 @@ struct Held {
     queued: QueuedRequest,
     dir: PathBuf,
     entry: Option<PathBuf>,
+    tabs: usize,
 }
 
 impl HostState {
@@ -184,7 +186,10 @@ fn must_wait(request: &PluginRequest) -> bool {
 /// selection the plugin saw, so it is wrong once either has changed.
 fn means_here(request: &PluginRequest) -> bool {
     match request {
-        PluginRequest::Navigate(path) | PluginRequest::OpenTab(Some(path)) => !path.is_absolute(),
+        PluginRequest::Navigate { path, .. } | PluginRequest::OpenTab(Some(path)) => {
+            is_relative(path)
+        }
+        PluginRequest::AddBookmark { path, .. } => path.as_deref().map_or(true, is_relative),
         PluginRequest::Mark(paths) | PluginRequest::Unmark(paths) => {
             paths.iter().any(|p| is_relative(p))
         }
@@ -206,7 +211,8 @@ fn means_here(request: &PluginRequest) -> bool {
                 | PluginRequest::Forward
                 | PluginRequest::Command(_)
                 | PluginRequest::Run { .. }
-                | PluginRequest::CloseTab
+                | PluginRequest::CloseTab(None)
+                | PluginRequest::ReturnFromJump
         ),
     }
 }
@@ -224,6 +230,7 @@ fn hold(state: &mut AppState, queued: QueuedRequest) {
         queued,
         dir: state.cwd.clone(),
         entry: state.selected_entry().map(|e| e.path.clone()),
+        tabs: state.tab_manager.len(),
     };
     state.plugins.held.push(held);
 }
@@ -242,7 +249,14 @@ fn release(state: &mut AppState) -> Vec<QueuedRequest> {
     held.into_iter()
         .filter_map(|h| {
             let moved = h.dir != state.cwd || h.entry != entry;
-            if moved && means_here(&h.queued.request) {
+            // A tab's number shifts when another opens or closes.
+            let renumbered = h.tabs != state.tab_manager.len();
+            let request = &h.queued.request;
+            let numbered = matches!(
+                request,
+                PluginRequest::SwitchTab(_) | PluginRequest::CloseTab(Some(_))
+            );
+            if (moved && means_here(request)) || (renumbered && numbered) {
                 tracing::info!(
                     plugin = %h.queued.plugin,
                     "dropped a request that waited until the user had moved on: {:?}",
@@ -308,16 +322,18 @@ fn apply_request(queued: QueuedRequest, state: &mut AppState, worker_tx: &mpsc::
     } = queued;
     let plugin = plugin.as_str();
     match request {
-        PluginRequest::Navigate(path) => {
-            let target = resolve(&state.cwd, &path);
-            if !target.is_dir() {
-                state.set_error(format!(
-                    "plugin {plugin}: navigate: {} is not a directory",
-                    crate::pathfmt::display(&target)
-                ));
-            } else if let Err(e) = state.enter_dir(target) {
-                state.set_error(format!("plugin {plugin}: navigate: {e}"));
-            }
+        PluginRequest::Navigate { path, jump } => {
+            let result = places::navigate(state, &path, jump);
+            report(state, plugin, "navigate", result);
+        }
+        PluginRequest::ReturnFromJump => run(state, plugin, Action::ReturnFromJump),
+        PluginRequest::AddBookmark { name, path } => {
+            let result = places::add_bookmark(state, name, path.as_deref());
+            report(state, plugin, "add_bookmark", result);
+        }
+        PluginRequest::RemoveBookmark(name) => {
+            let result = places::remove_bookmark(state, &name);
+            report(state, plugin, "remove_bookmark", result);
         }
         PluginRequest::Select(target) => select(state, plugin, &target),
         PluginRequest::Move(n) => {
@@ -337,12 +353,17 @@ fn apply_request(queued: QueuedRequest, state: &mut AppState, worker_tx: &mpsc::
         PluginRequest::Back => run(state, plugin, Action::HistoryBack),
         PluginRequest::Forward => run(state, plugin, Action::HistoryForward),
         PluginRequest::Refresh => run(state, plugin, Action::Refresh),
-        PluginRequest::CloseTab => run(state, plugin, Action::CloseTab),
         PluginRequest::OpenTab(path) => {
-            let path = path.map(|p| resolve(&state.cwd, &p));
-            if let Err(e) = state.open_tab(path) {
-                state.set_error(format!("plugin {plugin}: open_tab: {e}"));
-            }
+            let result = places::open_tab(state, path.as_deref());
+            report(state, plugin, "open_tab", result);
+        }
+        PluginRequest::SwitchTab(n) => {
+            let result = places::switch_tab(state, n);
+            report(state, plugin, "switch_tab", result);
+        }
+        PluginRequest::CloseTab(n) => {
+            let result = places::close_tab(state, n);
+            report(state, plugin, "close_tab", result);
         }
         PluginRequest::SetSort {
             by,
@@ -377,7 +398,9 @@ fn apply_request(queued: QueuedRequest, state: &mut AppState, worker_tx: &mpsc::
         PluginRequest::Rename { path, new_name } => {
             files::rename(state, plugin, &path, &new_name);
         }
-        PluginRequest::SetConfig { key, value } => set_config(state, plugin, &key, &value),
+        PluginRequest::SetConfig { key, value, save } => {
+            options::set_config(state, plugin, cause, (&key, &value), save);
+        }
         PluginRequest::Command(line) => {
             let (text, is_shell) = match line.strip_prefix('!') {
                 Some(rest) => (rest, true),
@@ -477,18 +500,13 @@ fn set_status(state: &mut AppState, plugin: &str, text: Option<String>) {
     state.dirty = true;
 }
 
-/// Changes a setting for this session, and only this session.
-fn set_config(state: &mut AppState, plugin: &str, key: &str, value: &str) {
-    if let Err(e) = actions::change_setting(state, key, value) {
-        state.set_error(format!("plugin {plugin}: set_config: {e}"));
-    }
-}
-
 /// Runs a `:` command for a plugin, refusing what only the user may ask for.
 fn run_command(state: &mut AppState, plugin: &str, cause: Cause, command: ParsedCommand) {
     let users_key = cause == Cause::Action;
     match command {
-        ParsedCommand::Set { key, value } => set_config(state, plugin, &key, &value),
+        ParsedCommand::Set { key, value } => {
+            options::set_config(state, plugin, cause, (&key, &value), false);
+        }
         ParsedCommand::ConfigWrite if !users_key => state.set_error(format!(
             "plugin {plugin}: config write saves your settings, so it needs a key you press"
         )),
@@ -509,6 +527,13 @@ fn run_command(state: &mut AppState, plugin: &str, cause: Cause, command: Parsed
             state.terminal.release_keyboard();
         }
         other => run(state, plugin, Action::ExecuteCommand(other)),
+    }
+}
+
+/// Reports why `what` failed, if it did.
+fn report(state: &mut AppState, plugin: &str, what: &str, result: Result<(), String>) {
+    if let Err(reason) = result {
+        state.set_error(format!("plugin {plugin}: {what}: {reason}"));
     }
 }
 

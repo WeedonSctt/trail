@@ -21,6 +21,7 @@ mod install_script_tests;
 mod jump_back_tests;
 mod marks_tests;
 mod plugin_api_tests;
+mod plugin_session_tests;
 mod plugin_work_tests;
 mod preview_tests;
 mod progress_tests;

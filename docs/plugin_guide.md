@@ -67,6 +67,7 @@ trail.on_fs_change(function(path) ... end)         -- files changed in the curre
 trail.on_marks_change(function(change) ... end)    -- entries were marked or unmarked
 trail.on_transfer(function(result) ... end)        -- a copy or move ended
 trail.on_run(function(result) ... end)             -- a terminal command ended
+trail.on_tab_change(function(tabs) ... end)        -- another tab, or another number of them
 trail.on("select", fn)                             -- the same, by name
 ```
 
@@ -147,7 +148,7 @@ Trail uses the key, or because the action does not exist — is reported at star
 
 Free in the default keymap: `a`, `b`, `c`, `e`, `f`, `i`, `n`, `r`, `w`, `x`, `z`, every
 capital except `G`, `J`, `K`, `R` and `U`, and any `g` sequence other than `gg`.
-(The built-in `bookmarks` plugin takes `b`; the examples take `gs`, `gv`, `gV`, `gz`, `gn`, `gb`, `gu`, `gU` and `g-`.)
+(The built-in `bookmarks` plugin takes `b`; the examples take `gs`, `gv`, `gV`, `gz`, `gn`, `gb`, `gu`, `gU`, `gt` and `g-`.)
 
 ### Plugins written for Trail before 1.10
 
@@ -169,11 +170,14 @@ file, where there is nothing to read yet.
 | `trail.entries()` | every entry on screen, in display order — hidden files only while shown, only the matches during a search |
 | `trail.cwd()` | `{ path, entry_count, show_hidden, sort = { by, reverse, dirs_first }, git_branch, git_dirty }` — the `git_` fields are `nil` outside a repository |
 | `trail.config(key)` | any key `:set` accepts, as `"editor"` or `"general.editor"`; `nil` if there is no such key |
-| `trail.tabs()` | `{ count, active }`, 1-based |
+| `trail.tabs()` | `{ count, active, list }`, 1-based; `list` is `{ { n, path, active }, … }` in order |
 | `trail.mode()` | `"navigation"`, `"search"`, `"command"`, `"visual"` (selecting a range with `v`) or `"tabs"` (the tab panel has the keyboard) |
 | `trail.version()` | Trail's version, e.g. `"1.10.0"` — available everywhere |
 | `trail.transfers()` | the copies and moves running now: `{ id, kind, source, counting, entries_done, entries_total, bytes_done, bytes_total, percent, into }`. `percent` is `nil` until something has been measured, and for a move that copies nothing |
 | `trail.last_run()` | how the newest command ended, the [same table](#commands-in-the-terminal) `on_run` gets, or `nil` |
+| `trail.bookmarks()` | `{ { name, path }, … }`, by name |
+| `trail.resolve(path)` | `path` made absolute, with `@name` or `@name/sub` expanded; `nil` and the reason for an unknown bookmark |
+| `trail.history()` | `{ can_back, can_forward, jump_from }`; `jump_from` is where `U` would return to, or `nil` |
 
 ### Marks and targets
 
@@ -211,7 +215,10 @@ made them. Reading after writing in the same call sees the old state.
 
 | Call | Does |
 |---|---|
-| `trail.navigate(path)` | go to a directory; relative paths resolve against the current one |
+| `trail.navigate(path)` | go to a directory; relative paths resolve against the current one, and `@name` is a bookmark |
+| `trail.navigate(path, { jump = true })` | the same, and `U` returns from it, as after `:jump`. Use it when the user asked to go there, not from a hook |
+| `trail.return_from_jump()` | as `U` |
+| `trail.add_bookmark(name, path)`, `trail.remove_bookmark(name)` | `path` is optional; the current directory by default |
 | `trail.select(name_or_path)` | select an entry in the current listing |
 | `trail.move(n)` | move the selection `n` rows; negative is up |
 | `trail.go_parent()`, `trail.back()`, `trail.forward()` | as `h`, `u`, `Ctrl-r` |
@@ -224,9 +231,11 @@ made them. Reading after writing in the same call sees the old state.
 | `trail.set_hidden(true)` | show or hide hidden files |
 | `trail.yank(text)` | copy to the clipboard |
 | `trail.set_config(key, value)` | change a setting for this session. The user's `:config write` does not save it |
+| `trail.set_config(key, value, { save = true })` | the same, and write that one setting to the user's config file. Trail says so in the status bar |
 | `trail.transfer{ … }` | copy or move files in the background; see below |
 | `trail.command("mkdir build")` | run a Trail command, as if typed after `:`. `"!make"` runs a shell command |
-| `trail.open_tab(path)`, `trail.close_tab()` | as `Ctrl-t`, `Ctrl-w`; `path` is optional |
+| `trail.open_tab(path)` | as `Ctrl-t`; `path` is optional, and may be `@name` |
+| `trail.switch_tab(n)`, `trail.close_tab(n)` | go to or close tab `n`; without `n`, `close_tab` closes the active one. The last tab stays. A tab's number shifts when another opens or closes, so remember its path instead |
 | `trail.run(cmd, { … })` | leave the screen and run a command in the terminal, as `!` does; see below |
 | `trail.notify(text)`, `trail.error(text)` | a message in the status bar |
 | `trail.set_status(text)` | your plugin's lasting segment in the middle of the status bar; `nil` clears it |
@@ -308,7 +317,7 @@ directory by then, and so is any write given a relative path.
 ### What needs a key press
 
 Some commands work only in an action the user ran, with a key or `:plugin`, and not from a
-hook or a job callback: `trail.command("config write")`, `trail.command("term close")`, and any
+hook or a job callback: `trail.command("config write")`, `trail.set_config` with `save`, `trail.command("term close")`, and any
 `term` command while the user is typing in a terminal panel shell. A hook can still open the
 panel with `trail.command("term")`, but the keyboard stays with the file list.
 
@@ -318,6 +327,26 @@ They run one after another, in the order asked. Trail stops after four in a row 
 
 If hooks keep triggering each other — `on_enter_dir` navigating, which fires
 `on_enter_dir` — Trail stops after four rounds and says so.
+
+### Your plugin's own settings
+
+Each plugin has a config file of its own, `plugins/<name>.toml` in Trail's config directory.
+
+```lua
+local options = trail.options{ remote = "drive:", level = 5 }   -- the defaults
+...
+trail.save_options{ level = 9 }
+```
+
+`trail.options(defaults)` returns the file's values over `defaults`, and works at the top level
+of the file. There need not be a file: without one you get the defaults. If the user wrote a key
+that is not among the defaults, or a value of another type, Trail says so in the status bar and
+the default is used. A file that is not valid TOML is an error, so a plugin that reads it while
+loading fails to load, with the line named. An empty table as a default accepts any list or
+table.
+
+`trail.save_options(values)` writes the keys you give, at once, and leaves the rest of the
+file as it is, comments included. Values can be strings, numbers, booleans, lists and tables.
 
 ---
 
@@ -409,6 +438,7 @@ add its name to `[plugins] enabled`.
 | `backup.lua` | `gb` copies them to the directory bookmarked as `backup` — `transfer`, `on_done` |
 | `test_status.lua` | the last `!cargo test` result stays in the status bar — `on_run` |
 | `upload.lua` | `gu` uploads with rclone, `gU` stops it — a progress bar, `on_output`, `cancel` |
+| `project_tabs.lua` | `gt` opens a tab for each bookmark — `bookmarks`, `tabs`, `options` |
 | `jump_back.lua` | `g-` toggles between the last two directories — plugin state across events |
 
 The built-in `bookmarks` plugin binds `b` to bookmark the current directory.

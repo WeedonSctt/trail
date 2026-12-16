@@ -143,6 +143,18 @@ impl TabManager {
         true
     }
 
+    /// Closes the tab at `index`, which is not the active one, keeping the
+    /// active tab active.
+    pub fn close_other(&mut self, index: usize) {
+        if index == self.active || index >= self.tabs.len() {
+            return;
+        }
+        self.tabs.remove(index);
+        if index < self.active {
+            self.active -= 1;
+        }
+    }
+
     /// Switches focus to the tab at `index`.
     ///
     /// Returns `true` if the switch happened (index was valid and different

@@ -3,8 +3,8 @@
 //! Two kinds of thing, both delivered from [`crate::plugin::host::settle`], so
 //! a hook never runs in the middle of another piece of Trail's work:
 //!
-//! - **State that can be compared**: the directory, the selection and the
-//!   marks. [`changes`] compares them with what plugins were last told, which
+//! - **State that can be compared**: the directory, the selection, the marks
+//!   and the tabs. [`changes`] compares them with what plugins were last told, which
 //!   covers every way they can change.
 //! - **Things that happen once**: a copy or a command ended. They are noted as
 //!   they happen, and [`deliver`] passes each on once.
@@ -18,6 +18,7 @@ use mlua::IntoLuaMulti;
 use crate::actions::transfer::TransferReport;
 use crate::app::state::AppState;
 use crate::plugin::api::Event;
+use crate::plugin::read;
 use crate::plugin::request::{JobResult, Origin};
 use crate::plugin::results::{self, FinishedRun};
 
@@ -31,6 +32,9 @@ pub(crate) struct Announced {
     entry: Option<PathBuf>,
     /// The marks they were told about.
     marks: Vec<PathBuf>,
+    /// The active tab and how many there were. `None` until the first settle:
+    /// the tab Trail starts with is not a change.
+    tabs: Option<(usize, usize)>,
     /// Things that have happened, oldest first.
     happened: Vec<Happened>,
 }
@@ -158,6 +162,15 @@ pub(crate) fn changes(state: &mut AppState) {
         }
     }
     marks(state);
+    let tabs = (state.tab_manager.active, state.tab_manager.len());
+    let before = state.plugins.announced.tabs.replace(tabs);
+    if before.is_some_and(|before| before != tabs) {
+        if let Some(engine) = &state.plugin_engine {
+            engine.fire_event(state, Event::TabChange, |lua| {
+                read::tabs(lua, state)?.into_lua_multi(lua)
+            });
+        }
+    }
 }
 
 /// Fires `on_marks_change` if entries were marked or unmarked.

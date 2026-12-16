@@ -15,7 +15,8 @@
 //! - `announce` — telling plugins what changed and what ended.
 //! - [`results`] — the tables for what ended.
 //! - `transfers` — copies and moves plugins ask for.
-//! - `places` — where the paths plugins give lead.
+//! - `places` — where the paths plugins give lead; bookmarks, jumps and tabs.
+//! - `options` — a plugin's own config file, and saving one of Trail's settings.
 //! - `files` — the requests that name files: marks and renames.
 //! - `capture` — running a job's command and reading its output.
 //! - [`jobs`] — commands running in the background for plugins.
@@ -32,6 +33,7 @@ pub(crate) mod files;
 pub mod host;
 pub mod jobs;
 pub mod lua_api;
+pub(crate) mod options;
 pub(crate) mod places;
 pub mod previewer;
 pub mod read;

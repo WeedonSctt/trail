@@ -5,7 +5,6 @@
 //! call has returned. Registration and utilities are in [`crate::plugin::api`].
 //! See `docs/plugin_api_plan.md` §4.3.
 
-use std::path::PathBuf;
 use std::time::Duration;
 
 use mlua::{Function, Lua, Table, Value};
@@ -60,12 +59,6 @@ fn value_text(value: Value) -> mlua::Result<String> {
 pub(crate) fn install_writes(lua: &Lua, trail: &Table) -> mlua::Result<()> {
     // The simple ones: one argument, one request.
     trail.set(
-        "navigate",
-        lua.create_function(|lua, path: String| {
-            push(lua, PluginRequest::Navigate(PathBuf::from(path)))
-        })?,
-    )?;
-    trail.set(
         "select",
         lua.create_function(|lua, target: String| push(lua, PluginRequest::Select(target)))?,
     )?;
@@ -103,16 +96,6 @@ pub(crate) fn install_writes(lua: &Lua, trail: &Table) -> mlua::Result<()> {
             let line = line.trim().trim_start_matches(':').to_owned();
             push(lua, PluginRequest::Command(line))
         })?,
-    )?;
-    trail.set(
-        "open_tab",
-        lua.create_function(|lua, path: Option<String>| {
-            push(lua, PluginRequest::OpenTab(path.map(PathBuf::from)))
-        })?,
-    )?;
-    trail.set(
-        "close_tab",
-        lua.create_function(|lua, ()| push(lua, PluginRequest::CloseTab))?,
     )?;
     trail.set(
         "notify",
@@ -186,9 +169,14 @@ pub(crate) fn install_writes(lua: &Lua, trail: &Table) -> mlua::Result<()> {
     )?;
     trail.set(
         "set_config",
-        lua.create_function(|lua, (key, value): (String, Value)| {
+        lua.create_function(|lua, (key, value, opts): (String, Value, Option<Table>)| {
             let value = value_text(value)?;
-            push(lua, PluginRequest::SetConfig { key, value })
+            let save: Option<bool> = match opts {
+                Some(opts) => opts.get("save")?,
+                None => None,
+            };
+            let save = save.unwrap_or(false);
+            push(lua, PluginRequest::SetConfig { key, value, save })
         })?,
     )?;
     trail.set(

@@ -146,7 +146,7 @@ on screen. Otherwise they are **held**, in order, and applied when Trail next se
 
 - **Never held:** `notify`, `error`, `set_status`, `log`, `yank`, `marks_used`,
   `spawn`, `cancel` and `progress`, and of the
-  planned ones `set_title`, `set_summary` and `save_options`. None
+  planned ones `set_title` and `set_summary`. None
   changes what a key will do.
 - **Dropped instead of applied late:** a held request that means "here" (`select`, `move`,
   `go_parent`, `back`, `forward`, `command`, `run`, `close_tab` without a number) if the directory or
@@ -171,7 +171,7 @@ piece of Trail's work:
 
 - **State that can be compared** (directory, selection, marks, tabs, terminal panel): `settle`
   compares it with what plugins were last told. `announce::changes` does this for the directory,
-  selection and marks; the rest are planned. One rule covers every way the state can change,
+  selection, marks and tabs; the terminal panel is planned. One rule covers every way the state can change,
   including ones added later. Marks are compared only when a plugin listens, and copied only
   when they differ.
 - **Things that happen once** (a command ended, a transfer ended): `actions::report_run` and
@@ -194,14 +194,14 @@ piece of Trail's work:
 | `trail.on_marks_change(fn)` | entries are marked or unmarked, however it happened | `{ count, added, removed }`, the last two as path arrays |
 | `trail.on_transfer(fn)` | a copy or move ends, the user's or a plugin's | the transfer result (§4.10) |
 | `trail.on_run(fn)` | a `!`, `:git` or labelled `trail.run` command ends | the run result (§4.11) |
-| `trail.on_tab_change(fn)` **planned** | the active tab, or the number of tabs, changes | the `trail.tabs()` table |
+| `trail.on_tab_change(fn)` | the active tab, or the number of tabs, changes | the `trail.tabs()` table |
 | `trail.on_terminal(fn)` **planned** | the panel opens, closes or changes focus; a shell starts or ends | the `trail.terminal()` table |
 | `trail.on_quit(fn)` **planned** | Trail is closing | `{ cancelled }` (§4.16) |
 
 Hooks run in load order (`[plugins] enabled` order), which is a promise.
 
-Each also has its name in `trail.on`: `"marks_change"`, `"transfer"`, `"run"`, and for the
-planned ones `"tab_change"`, `"terminal"` and `"quit"`.
+Each also has its name in `trail.on`: `"marks_change"`, `"transfer"`, `"run"`,
+`"tab_change"`, and for the planned ones `"terminal"` and `"quit"`.
 
 ### 4.2 Reads — inside a hook, action, or job callback
 
@@ -211,13 +211,13 @@ planned ones `"tab_change"`, `"terminal"` and `"quit"`.
 | `trail.entries()` | array of entry tables — the visible listing, in display order, respecting hidden files and an active search |
 | `trail.cwd()` | `{ path, entry_count, show_hidden, sort = {by, reverse, dirs_first}, git_branch, git_dirty }` |
 | `trail.config(key)` | the value of any key `:set` accepts (`"editor"` or `"general.editor"`), or `nil` |
-| `trail.tabs()` | `{ count, active }` (1-based); **planned:** `list` (§4.14) |
+| `trail.tabs()` | `{ count, active, list }` (1-based, §4.14) |
 | `trail.mode()` | `"navigation"`, `"search"`, `"command"`, `"visual"` or `"tabs"` |
 | `trail.version()` | Trail's version — available everywhere, including at load time |
 | `trail.marks()`, `trail.targets()` | §4.9 |
 | `trail.transfers()` | §4.10 |
 | `trail.last_run()` | §4.11 |
-| `trail.bookmarks()`, `trail.resolve(path)`, `trail.history()` **planned** | §4.12 |
+| `trail.bookmarks()`, `trail.resolve(path)`, `trail.history()` | §4.12 |
 | `trail.terminal()` **planned** | §4.13 |
 | `trail.jobs()` | §4.7 |
 
@@ -482,13 +482,13 @@ in seconds. If the user pressed `r`, there is one result, for the last run.
 run shows its output on the terminal and Trail never sees it, so there is no `stdout` here. A
 plugin that wants the output uses `trail.spawn`.
 
-### 4.12 Places: bookmarks and jumps **planned**
+### 4.12 Places: bookmarks and jumps
 
 | Call | Does |
 |---|---|
 | `trail.bookmarks()` | `{ { name, path }, … }`, by name |
 | `trail.add_bookmark(name, path?)` | the current directory by default; `:bookmark` can only do that one |
-| `trail.remove_bookmark(name)` | there is no command for this yet |
+| `trail.remove_bookmark(name)` | there is no command for this |
 | `trail.resolve(path)` | expands `@name/sub` and makes a relative path absolute; `nil, reason` for an unknown bookmark |
 | `trail.navigate(path, { jump = true })` | records the jump, so `U` returns from it, as after `:jump` |
 | `trail.return_from_jump()` | as `U` |
@@ -524,7 +524,7 @@ Not provided: reading what a shell printed, and whether it is busy. The first wo
 plugin whatever the user's shell shows. The second reads the process table, tens of
 milliseconds that a hook must not spend on the UI thread.
 
-### 4.14 Tabs **planned**
+### 4.14 Tabs
 
 `trail.tabs()` gains `list = { { n, path, active }, … }`, in the panel's order.
 
@@ -534,7 +534,8 @@ milliseconds that a hook must not spend on the UI thread.
 | `trail.close_tab(n?)` | close tab `n`, or the active one as now. The last tab stays |
 
 Tabs have no identity beyond their number, and a number shifts when a tab opens or closes.
-A plugin that remembers a tab remembers its path.
+A plugin that remembers a tab remembers its path. A held `switch_tab(n)` or `close_tab(n)` is
+dropped if the number of tabs changed while it waited.
 
 ### 4.15 Settings
 
@@ -542,13 +543,13 @@ A plugin that remembers a tab remembers its path.
 which saves what the *user* changed. `trail.command("set …")` is the same, and
 `trail.command("config write")` needs an action (§3.4).
 
-#### Saving one of Trail's settings **planned**
+#### Saving one of Trail's settings
 
 `trail.set_config(key, value, { save = true })` writes that one key to `trail.toml` at once,
 through `persist::write_settings`, and leaves the user's own unsaved changes alone. It needs an
 action, and it says what it did: `plugin zip saved navigation.sort_by to …`.
 
-#### A plugin's own config file **planned**
+#### A plugin's own config file
 
 Each plugin has `plugins/<name>.toml` in Trail's config directory. A folder of its own, because
 `<name>.toml` beside `trail.toml` would let a plugin called `trail` collide with it.
@@ -570,7 +571,10 @@ trail.save_options{ level = 9 }
 - A file that is not valid TOML fails the plugin's load, with the line named in the status
   bar. Falling back to the defaults in silence would look like settings being ignored.
 - With `defaults` given, a key in the file that is not among them is reported, the rule
-  `trail.toml` follows (invariant 8), and so is a value of another type.
+  `trail.toml` follows (invariant 8), and so is a value of another type. The default is used in
+  its place. An empty table as a default accepts any list or table.
+- Both act at once instead of through the request queue. They touch nothing of Trail's, so there
+  is nothing to wait for, and a mistake is an error at the call. Saving also works in `on_quit`.
 - Only the calling plugin's own file. Values are strings, numbers, booleans, arrays and tables.
 
 ### 4.16 Leaving a trace: exit summary and window title **planned**
@@ -758,7 +762,7 @@ them from step 0 on.
 | 1, **done** | Marks, `targets`, visual bindings, `@`, `rename` (§4.5, §4.9) | the most useful step: plugins that work on many files |
 | 2, **done** | Transfers (§4.10), command results (§4.11) | the two one-off events share §3.7's queue |
 | 3, **done** | Long jobs (§4.7) | splits the progress bar, which step 2 has just put in front of plugins |
-| 4 | Bookmarks and jumps, tabs, settings (§4.12, §4.14, §4.15) | small, and independent of each other |
+| 4, **done** | Bookmarks and jumps, tabs, settings (§4.12, §4.14, §4.15) | small, and independent of each other |
 | 5 | Terminal panel (§4.13) | the most to test by hand |
 | 6 | Exit summary, window title, `on_quit`, previewer rules (§4.6, §4.16) | finishing touches |
 

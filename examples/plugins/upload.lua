@@ -4,13 +4,17 @@
 --         else the selection
 --   gU    stop the uploads that are running
 --
--- Needs rclone (https://rclone.org) with a remote set up, named below. Closing
--- Trail does not stop an upload: it waits for it, and says so.
+-- Needs rclone (https://rclone.org) with a remote set up. To name another than
+-- `drive:`, write plugins/upload.toml in Trail's config directory:
+--
+--     remote = "photos:2026"
+--
+-- Closing Trail does not stop an upload: it waits for it, and says so.
 --
 -- Demonstrates: `trail.spawn` with a `title` and `on_output`, `trail.progress`,
--- `trail.cancel`, `wait_on_exit`.
+-- `trail.cancel`, `wait_on_exit`, `trail.options`.
 
-local remote = "drive:"
+local remote = trail.options{ remote = "drive:" }.remote
 
 -- With `-P --stats-one-line` rclone prints a line of figures each second, with
 -- the percentage in it: `1.2 MiB / 5.0 MiB, 24%, 1.1 MiB/s, ETA 3s`.

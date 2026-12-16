@@ -177,6 +177,9 @@ async fn run() -> Result<()> {
     engine.set_budget(std::time::Duration::from_millis(
         state.config.plugins.budget_ms,
     ));
+    if let Some(dir) = paths::plugin_options_dir() {
+        engine.set_options_dir(dir);
+    }
     // A plugin that failed to load, or a key it bound that can never fire, is
     // reported in the status bar: an enabled plugin that silently is not there
     // looks like one that does nothing, which is harder to diagnose.

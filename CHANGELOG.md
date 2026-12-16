@@ -65,6 +65,12 @@ the commits said rather than what the users saw.
   `trail.on_run` for the user's `!` and `:git` commands.
 - A plugin's background job can show a progress bar, be cancelled, have a time limit, be fed
   input, and pass its output on line by line.
+- Plugins work with bookmarks, jumps and tabs: `trail.bookmarks()`, `trail.add_bookmark`,
+  `@name` wherever they give a path, jumps that `U` returns from, `trail.switch_tab` and
+  `trail.on_tab_change`.
+- Each plugin can have a config file, `plugins/<name>.toml`, read with `trail.options` and
+  written with `trail.save_options`. With a key you press, a plugin can also save one of
+  Trail's settings to your config file, and says so when it does.
 - Example plugins in `examples/plugins/`. Among them, `zip_targets` archives the marked files
   with `gz`, `number_files` numbers them with `gn`, `backup` copies them to a bookmarked
   directory with `gb`, and `test_status` keeps the last test result in the status bar.
@@ -83,6 +89,11 @@ the commits said rather than what the users saw.
 - The built-in `bookmarks` plugin's `bookmark_add` and `bookmark_jump` actions now
   add and jump rather than only logging, and `b` bookmarks the current directory
   when the plugin is enabled.
+
+### Fixed
+
+- `:set exit_summary` was left out of `:config write` without a word. Setting it as
+  `general.exit_summary` was saved.
 
 ## [1.15.1] - 2026-12-12
 

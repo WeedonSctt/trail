@@ -81,6 +81,12 @@ impl NavigationHistory {
         self.jumps.push(from);
     }
 
+    /// The newest jump whose directory is still there, which is where `U`
+    /// returns to. Asks the disk.
+    pub fn newest_jump(&self) -> Option<&PathBuf> {
+        self.jumps.iter().rev().find(|dir| dir.is_dir())
+    }
+
     /// Takes the directory the newest jump left, or `None` when no jump has
     /// been made.
     pub fn pop_jump(&mut self) -> Option<PathBuf> {

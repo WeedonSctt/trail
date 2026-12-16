@@ -35,6 +35,7 @@ pub(crate) enum Event {
     MarksChange,
     Transfer,
     Run,
+    TabChange,
 }
 
 impl Event {
@@ -45,6 +46,7 @@ impl Event {
         Event::MarksChange,
         Event::Transfer,
         Event::Run,
+        Event::TabChange,
     ];
 
     /// The name `trail.on` takes, and `trail.on_<name>` carries.
@@ -56,6 +58,7 @@ impl Event {
             Event::MarksChange => "marks_change",
             Event::Transfer => "transfer",
             Event::Run => "run",
+            Event::TabChange => "tab_change",
         }
     }
 }
@@ -147,6 +150,9 @@ pub(crate) const READ_FUNCTIONS: &[&str] = &[
     "transfers",
     "last_run",
     "jobs",
+    "bookmarks",
+    "resolve",
+    "history",
 ];
 
 /// Builds the `trail` global and the app data the engine relies on.
@@ -159,6 +165,8 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
     install_registration(lua, &trail)?;
     install_writes(lua, &trail)?;
     crate::plugin::transfers::install(lua, &trail)?;
+    crate::plugin::places::install(lua, &trail)?;
+    crate::plugin::options::install(lua, &trail)?;
     install_utilities(lua, &trail)?;
     install_read_stubs(lua, &trail)?;
     lua.globals().set("trail", trail)?;

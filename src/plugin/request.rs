@@ -6,8 +6,6 @@
 //! the queue once the hook has returned and the borrow has ended. See
 //! `docs/plugin_api_plan.md` §3.2.
 
-use std::path::PathBuf;
-
 use crate::actions::transfer::TransferKind;
 use crate::plugin::jobs::{JobProgress, JobSpec};
 
@@ -99,7 +97,23 @@ pub struct QueuedRequest {
 #[derive(Debug, Clone, PartialEq)]
 pub enum PluginRequest {
     /// Enter a directory. Relative paths resolve against the current one.
-    Navigate(PathBuf),
+    Navigate {
+        /// The directory, or `@bookmark`.
+        path: String,
+        /// Whether `U` returns from it, as from a `:jump`.
+        jump: bool,
+    },
+    /// Go back to where the newest jump left from, as `U`.
+    ReturnFromJump,
+    /// Bookmark a directory.
+    AddBookmark {
+        /// The bookmark's name.
+        name: String,
+        /// The directory; the current one when `None`.
+        path: Option<String>,
+    },
+    /// Remove the bookmark with this name.
+    RemoveBookmark(String),
     /// Move the selection to the entry with this path or file name.
     Select(String),
     /// Move the selection by this many rows; negative moves up.
@@ -132,6 +146,8 @@ pub enum PluginRequest {
         key: String,
         /// The value, spelled as `:set` takes it.
         value: String,
+        /// Whether to write it into the user's config file as well.
+        save: bool,
     },
     /// Mark entries, by path.
     Mark(Vec<String>),
@@ -151,9 +167,11 @@ pub enum PluginRequest {
     /// Run a Trail command line, as if typed after `:`.
     Command(String),
     /// Open a tab, at this path or at the current directory.
-    OpenTab(Option<PathBuf>),
-    /// Close the active tab.
-    CloseTab,
+    OpenTab(Option<String>),
+    /// Switch to this tab, counted from 1.
+    SwitchTab(usize),
+    /// Close this tab, counted from 1, or the active one.
+    CloseTab(Option<usize>),
     /// Suspend Trail and run a command in the terminal.
     Run {
         /// What to run.

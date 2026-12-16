@@ -82,6 +82,11 @@ impl SessionSettings {
         &self.changes
     }
 
+    /// Forgets the change to `full`, a key's full name.
+    pub fn forget(&mut self, full: &str) {
+        self.changes.retain(|(key, _)| key != full);
+    }
+
     /// Forgets the changes, once they are written.
     pub fn clear(&mut self) {
         self.changes.clear();
@@ -97,6 +102,7 @@ const ALIASES: &[(&str, &str)] = &[
     ("shell", "general"),
     ("shell_pause", "general"),
     ("delete_mode", "general"),
+    ("exit_summary", "general"),
     ("text_sync_threshold_kb", "general"),
     ("show_version", "general"),
     ("terminal_title", "general"),
@@ -114,6 +120,7 @@ const ALIASES: &[(&str, &str)] = &[
     ("confirm_quit", "terminal"),
     ("confirm_close", "terminal"),
     ("default_profile", "terminal"),
+    ("budget_ms", "plugins"),
 ];
 
 /// The full `section.key` name for a `:set` key, or `None` for a key that has
@@ -180,12 +187,19 @@ pub fn write_settings(path: &Path, changes: &[(String, String)]) -> Result<(), P
         path: path.to_owned(),
         source,
     };
+    write_whole(path, &doc.to_string()).map_err(write_err)
+}
+
+/// Writes `text` as the whole of the file at `path`, creating its directory if
+/// need be. It goes to a temporary file beside it first and is renamed into
+/// place, so a failure part-way through leaves the old file.
+pub(crate) fn write_whole(path: &Path, text: &str) -> std::io::Result<()> {
     if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
-        std::fs::create_dir_all(dir).map_err(write_err)?;
+        std::fs::create_dir_all(dir)?;
     }
     let tmp = path.with_extension("toml.tmp");
-    std::fs::write(&tmp, doc.to_string()).map_err(write_err)?;
-    std::fs::rename(&tmp, path).map_err(write_err)
+    std::fs::write(&tmp, text)?;
+    std::fs::rename(&tmp, path)
 }
 
 /// The value at `sections.name` in `doc`, if present.
@@ -347,6 +361,35 @@ mod tests {
             );
             assert_eq!(by_alias, by_full, "{alias} vs {full}");
             assert_eq!(canonical_key(alias).as_deref(), Some(full.as_str()));
+        }
+    }
+
+    /// And the other way: a short name `:set` takes but this does not know
+    /// would be set and then silently left out of `:config write`.
+    #[test]
+    fn every_short_name_set_takes_can_be_written() {
+        let base = crate::config::load(None).unwrap();
+        let defaults: DocumentMut = DEFAULT_CONFIG_TOML.parse().unwrap();
+        for (section, table) in defaults.iter() {
+            let Some(table) = table.as_table() else {
+                continue;
+            };
+            for (name, value) in table.iter().filter(|(_, value)| value.is_value()) {
+                let typed = match value.as_value() {
+                    Some(Value::String(s)) => s.value().clone(),
+                    Some(Value::Boolean(b)) => b.value().to_string(),
+                    Some(Value::Integer(n)) => n.value().to_string(),
+                    _ => continue,
+                };
+                let known = !matches!(
+                    base.clone().set_value(name, &typed),
+                    Err(crate::config::SetConfigError::UnknownKey(_))
+                );
+                if known {
+                    let full = format!("{section}.{name}");
+                    assert_eq!(canonical_key(name), Some(full));
+                }
+            }
         }
     }
 

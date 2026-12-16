@@ -57,6 +57,12 @@ pub fn config_dir() -> Option<PathBuf> {
     project_dirs().map(|dirs| dirs.config_dir().to_path_buf())
 }
 
+/// Directory of plugins' own config files. Apart from `trail.toml`, so that a
+/// plugin called `trail` cannot collide with it.
+pub fn plugin_options_dir() -> Option<PathBuf> {
+    config_dir().map(|dir| dir.join("plugins"))
+}
+
 /// Path to the bookmark store.
 pub fn bookmarks_file() -> PathBuf {
     data_dir().join(BOOKMARKS_FILE)

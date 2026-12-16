@@ -30,6 +30,7 @@ use thiserror::Error;
 use crate::app::mode::Mode;
 use crate::app::state::{AppState, Entry};
 use crate::plugin::api::{self, Binding, Callbacks, Event, Queue, Registry};
+use crate::plugin::options::OptionsDir;
 use crate::plugin::previewer::PreviewerRule;
 use crate::plugin::read;
 use crate::plugin::request::{Cause, JobResult, PluginRequest, QueuedRequest};
@@ -136,6 +137,13 @@ impl PluginEngine {
     /// Sets how long one call into a plugin may run: `[plugins] budget_ms`.
     pub fn set_budget(&mut self, budget: Duration) {
         self.budget = budget;
+    }
+
+    /// Sets the directory plugins keep their own config files in, one
+    /// `<name>.toml` each. Call it before loading them; without it
+    /// `trail.options` returns the defaults and nothing can be saved.
+    pub fn set_options_dir(&self, dir: PathBuf) {
+        self.lua.set_app_data(OptionsDir(dir));
     }
 
     /// Loads and runs a plugin file, named after its file stem.

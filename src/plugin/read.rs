@@ -14,7 +14,7 @@ use mlua::{Lua, Scope, Table, Value};
 use crate::app::mode::Mode;
 use crate::app::state::{AppState, Entry, EntryKind, GitFileStatus};
 use crate::pathfmt;
-use crate::plugin::results;
+use crate::plugin::{places, results};
 
 /// Lends the read functions over `state` to the plugin about to be called, for
 /// as long as `scope` lasts. Their names are in `api::READ_FUNCTIONS`.
@@ -63,6 +63,24 @@ pub(crate) fn install<'lua, 'scope>(
     trail.set(
         "jobs",
         scope.create_function(move |lua, ()| jobs(lua, state))?,
+    )?;
+    trail.set(
+        "bookmarks",
+        scope.create_function(move |lua, ()| places::bookmarks(lua, state))?,
+    )?;
+    // Two results, as Lua's own functions fail: the path, or `nil` and why.
+    trail.set(
+        "resolve",
+        scope.create_function(move |_, path: String| {
+            Ok(match places::locate(state, &path) {
+                Ok(found) => (Some(pathfmt::display(&found)), None),
+                Err(reason) => (None, Some(reason)),
+            })
+        })?,
+    )?;
+    trail.set(
+        "history",
+        scope.create_function(move |lua, ()| places::history(lua, state))?,
     )?;
     Ok(())
 }
@@ -197,12 +215,21 @@ pub fn cwd<'lua>(lua: &'lua Lua, state: &AppState) -> mlua::Result<Table<'lua>> 
     Ok(t)
 }
 
-/// `trail.tabs()`: how many tabs are open and which one is active, 1-based
+/// `trail.tabs()`: the open tabs, how many and which one is active, 1-based
 /// to match Lua's arrays and the `[2/3]` indicator.
 pub fn tabs<'lua>(lua: &'lua Lua, state: &AppState) -> mlua::Result<Table<'lua>> {
     let t = lua.create_table()?;
     t.set("count", state.tab_manager.len())?;
     t.set("active", state.tab_manager.active + 1)?;
+    let list = lua.create_table()?;
+    for (index, dir) in state.tab_dirs().enumerate() {
+        let tab = lua.create_table()?;
+        tab.set("n", index + 1)?;
+        tab.set("path", pathfmt::display(dir))?;
+        tab.set("active", index == state.tab_manager.active)?;
+        list.push(tab)?;
+    }
+    t.set("list", list)?;
     Ok(t)
 }
 
@@ -296,7 +323,7 @@ fn lookup<'a>(root: &'a toml::Value, key: &str) -> Option<&'a toml::Value> {
         .find_map(|section| walk(root, &format!("{section}.{key}")))
 }
 
-fn toml_to_lua<'lua>(lua: &'lua Lua, value: &toml::Value) -> mlua::Result<Value<'lua>> {
+pub(crate) fn toml_to_lua<'lua>(lua: &'lua Lua, value: &toml::Value) -> mlua::Result<Value<'lua>> {
     Ok(match value {
         toml::Value::String(s) => Value::String(lua.create_string(s)?),
         toml::Value::Integer(i) => Value::Integer(*i),
