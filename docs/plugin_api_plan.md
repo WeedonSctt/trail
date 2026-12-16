@@ -171,7 +171,7 @@ piece of Trail's work:
 
 - **State that can be compared** (directory, selection, marks, tabs, terminal panel): `settle`
   compares it with what plugins were last told. `announce::changes` does this for the directory,
-  selection, marks and tabs; the terminal panel is planned. One rule covers every way the state can change,
+  selection, marks, tabs and the terminal panel. One rule covers every way the state can change,
   including ones added later. Marks are compared only when a plugin listens, and copied only
   when they differ.
 - **Things that happen once** (a command ended, a transfer ended): `actions::report_run` and
@@ -195,13 +195,13 @@ piece of Trail's work:
 | `trail.on_transfer(fn)` | a copy or move ends, the user's or a plugin's | the transfer result (§4.10) |
 | `trail.on_run(fn)` | a `!`, `:git` or labelled `trail.run` command ends | the run result (§4.11) |
 | `trail.on_tab_change(fn)` | the active tab, or the number of tabs, changes | the `trail.tabs()` table |
-| `trail.on_terminal(fn)` **planned** | the panel opens, closes or changes focus; a shell starts or ends | the `trail.terminal()` table |
+| `trail.on_terminal(fn)` | the panel opens, closes or changes focus; a shell starts or ends | the `trail.terminal()` table |
 | `trail.on_quit(fn)` **planned** | Trail is closing | `{ cancelled }` (§4.16) |
 
 Hooks run in load order (`[plugins] enabled` order), which is a promise.
 
 Each also has its name in `trail.on`: `"marks_change"`, `"transfer"`, `"run"`,
-`"tab_change"`, and for the planned ones `"terminal"` and `"quit"`.
+`"tab_change"`, `"terminal"`, and for the planned one `"quit"`.
 
 ### 4.2 Reads — inside a hook, action, or job callback
 
@@ -218,7 +218,7 @@ Each also has its name in `trail.on`: `"marks_change"`, `"transfer"`, `"run"`,
 | `trail.transfers()` | §4.10 |
 | `trail.last_run()` | §4.11 |
 | `trail.bookmarks()`, `trail.resolve(path)`, `trail.history()` | §4.12 |
-| `trail.terminal()` **planned** | §4.13 |
+| `trail.terminal()` | §4.13 |
 | `trail.jobs()` | §4.7 |
 
 A plugin that wants to run on an older Trail checks for the function itself:
@@ -500,13 +500,13 @@ follows the user around from a hook would otherwise bury the jump they want to r
 The branch's `bookmarks` module is the same store `:bookmark`, `:jump` and `:mv @docs` use.
 Nothing is duplicated; these functions expose it.
 
-### 4.13 Terminal panel **planned**
+### 4.13 Terminal panel
 
 | Call | Does |
 |---|---|
 | `trail.terminal()` | `{ visible, focused, maximized, active, shells = { { id, n, profile, plugin } } }` |
 | `trail.term_open{ command, cwd, profile, focus }` | starts a **new** shell in the panel, runs `command` in it, and returns its id |
-| `trail.term_show()`, `trail.term_hide()` | the panel |
+| `trail.term_show{ focus }`, `trail.term_hide()` | the panel |
 | `trail.term_close(id)` | closes a shell the plugin opened, asking first as `[terminal] confirm_close` says |
 
 `id` stays with a shell for its life; `n`, the number on its tab, shifts when another closes.
@@ -514,7 +514,8 @@ Nothing is duplicated; these functions expose it.
 
 - **A plugin never types into an existing shell** (§6.4). There is no function that sends text
   to one, whoever opened it: once a shell is on screen, the user may be typing in it.
-  `command` is the only way in, and it may not contain control characters.
+  `command` is the only way in, and it may not contain control characters. It is sent as soon
+  as the new shell has printed something, so before the user can have typed into it.
 - **Focus needs an action.** `focus = true` works only when the user pressed a key for it
   (§3.4). From a hook or a callback the shell opens without the keyboard, and it is refused
   while the user is typing in another shell. `trail.command("term …")` already follows this
@@ -609,9 +610,9 @@ reaches these:
 | `mode` | A hook that moved the user into Search or Command Mode would change where their next keystroke lands. |
 | `pending_*`, `command_history`, `tab_state` | Input-layer mechanics; reaching them is injecting keystrokes. |
 | `plugin_engine` | Re-entrancy. |
-| `last_repeatable` **planned** | What `@` does belongs to the user. An action can opt in to being repeated (§4.5); nothing can be planted there. |
-| The terminal panel's questions **planned** | As with `pending_delete`: a plugin must not be able to answer one, or put one up that `y` then answers. `term_close` from a hook or callback on a busy shell is refused rather than asked. |
-| A transfer in progress **planned** | Trail has no way to stop its own. |
+| `last_repeatable` | What `@` does belongs to the user. An action can opt in to being repeated (§4.5); nothing can be planted there. |
+| The terminal panel's questions | As with `pending_delete`: a plugin must not be able to answer one, or put one up that `y` then answers. `term_close` from a hook or callback on a busy shell is refused rather than asked. |
+| A transfer in progress | Trail has no way to stop its own. |
 
 ---
 
@@ -763,7 +764,7 @@ them from step 0 on.
 | 2, **done** | Transfers (§4.10), command results (§4.11) | the two one-off events share §3.7's queue |
 | 3, **done** | Long jobs (§4.7) | splits the progress bar, which step 2 has just put in front of plugins |
 | 4, **done** | Bookmarks and jumps, tabs, settings (§4.12, §4.14, §4.15) | small, and independent of each other |
-| 5 | Terminal panel (§4.13) | the most to test by hand |
+| 5, **done** | Terminal panel (§4.13) | the most to test by hand |
 | 6 | Exit summary, window title, `on_quit`, previewer rules (§4.6, §4.16) | finishing touches |
 
 Write functions live in `src/plugin/writes.rs` and registration in `api.rs`. Both will pass the

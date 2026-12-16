@@ -18,6 +18,7 @@ pub mod session;
 pub use input::{allow_quit, handle_key, run_command};
 
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use tokio::sync::mpsc;
 
@@ -96,6 +97,8 @@ pub enum Confirm {
     },
     /// `:term close` would end a shell.
     Close {
+        /// The shell, by its id: the tab it is on can shift before the answer.
+        id: u64,
         /// The prompt naming the shell.
         prompt: String,
     },
@@ -106,7 +109,7 @@ impl Confirm {
     #[must_use]
     pub fn prompt(&self) -> &str {
         match self {
-            Self::Quit { prompt, .. } | Self::Close { prompt } => prompt,
+            Self::Quit { prompt, .. } | Self::Close { prompt, .. } => prompt,
         }
     }
 }
@@ -125,6 +128,23 @@ pub enum KeyOutcome {
     },
 }
 
+/// What [`TerminalPanel::open_shell`] is to start.
+#[derive(Debug)]
+pub struct NewShell<'a> {
+    /// Its id, from [`TerminalPanel::reserve_id`].
+    pub id: u64,
+    /// The profile to start it from; the default one when `None`.
+    pub profile: Option<&'a str>,
+    /// Where it starts.
+    pub cwd: &'a Path,
+    /// A line to run in it as soon as it is ready.
+    pub command: Option<&'a str>,
+    /// The plugin it is for, if not the user.
+    pub owner: Option<&'a str>,
+    /// Whether the keyboard moves to it.
+    pub focus: bool,
+}
+
 /// The panel's state: its shells, and how it is shown.
 #[derive(Debug, Default)]
 pub struct TerminalPanel {
@@ -133,7 +153,9 @@ pub struct TerminalPanel {
     visible: bool,
     shell_focused: bool,
     maximized: bool,
-    next_id: u64,
+    /// The newest id given out. Atomic only so that a plugin, which is lent
+    /// the panel read-only, can be told the id of the shell it asks for.
+    last_id: AtomicU64,
     /// Shells started this session, for the exit summary.
     started: usize,
     pending: Option<Confirm>,
@@ -226,6 +248,9 @@ impl TerminalPanel {
             return false;
         };
         self.sessions.remove(index);
+        if matches!(self.pending, Some(Confirm::Close { id: asked, .. }) if asked == id) {
+            self.pending = None;
+        }
         self.after_removal(index);
         true
     }
@@ -236,9 +261,6 @@ impl TerminalPanel {
             self.shell_focused = false;
             self.maximized = false;
             self.active = 0;
-            if matches!(self.pending, Some(Confirm::Close { .. })) {
-                self.pending = None;
-            }
             return;
         }
         if index < self.active || self.active >= self.sessions.len() {
@@ -259,26 +281,53 @@ impl TerminalPanel {
         profile_name: Option<&str>,
         cwd: &Path,
     ) -> Result<(), String> {
-        let profile = profile::resolve(config, profile_name)?;
+        self.open_shell(
+            config,
+            NewShell {
+                id: self.reserve_id(),
+                profile: profile_name,
+                cwd,
+                command: None,
+                owner: None,
+                focus: true,
+            },
+        )
+    }
+
+    /// Takes the id a new shell will have.
+    #[must_use]
+    pub fn reserve_id(&self) -> u64 {
+        self.last_id.fetch_add(1, Ordering::Relaxed) + 1
+    }
+
+    /// Starts the shell `new` describes, makes it the active one and shows the
+    /// panel. [`Self::new_shell`] is this for the user.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::new_shell`].
+    pub fn open_shell(&mut self, config: &TerminalConfig, new: NewShell) -> Result<(), String> {
+        let profile = profile::resolve(config, new.profile)?;
         let notify = self
             .notify
             .clone()
             .ok_or_else(|| "the terminal panel is not available".to_owned())?;
-        self.next_id += 1;
         let size = initial_size(config.height, self.maximized);
-        let session = Session::spawn(
-            self.next_id,
+        let mut session = Session::spawn(
+            new.id,
             &profile.name,
             &profile.argv,
-            cwd,
+            new.cwd,
             size,
+            new.command,
             notify,
         )?;
+        session.set_owner(new.owner);
         self.sessions.push(session);
         self.started += 1;
         self.active = self.sessions.len() - 1;
         self.visible = true;
-        self.shell_focused = true;
+        self.shell_focused = new.focus;
         Ok(())
     }
 
@@ -385,6 +434,11 @@ impl TerminalPanel {
         }
     }
 
+    /// Ends the shell `id` now, without asking.
+    pub fn close(&mut self, id: u64) {
+        self.on_exit(id);
+    }
+
     /// Maximizes the panel, or restores it.
     pub fn toggle_maximized(&mut self) {
         if self.visible {
@@ -423,30 +477,38 @@ impl TerminalPanel {
         let Some(session) = self.sessions.get(self.active) else {
             return;
         };
-        let name = format!("{}:{}", self.active + 1, session.label());
-        let prompt = match policy {
-            ConfirmPolicy::Never => None,
-            ConfirmPolicy::Always | ConfirmPolicy::WhenBusy => {
-                let running = busy::busy(&[session.pid()])
-                    .first()
-                    .copied()
-                    .unwrap_or(true);
-                match (policy, running) {
-                    (_, true) => Some(format!(
-                        " Shell {name} is running a command. Close it? [y/N] "
-                    )),
-                    (ConfirmPolicy::Always, false) => Some(format!(" Close shell {name}? [y/N] ")),
-                    _ => None,
-                }
-            }
-        };
-        match prompt {
-            Some(prompt) => self.pending = Some(Confirm::Close { prompt }),
-            None => self.close_active(),
+        let id = session.id();
+        match self.close_question(self.active, policy) {
+            Some(question) => self.pending = Some(question),
+            None => self.close(id),
         }
     }
 
-    /// Puts a quit question up for the user to answer.
+    /// The question to ask before closing the shell at `index` under `policy`,
+    /// if there is one. Reads the process table unless the policy is `never`.
+    #[must_use]
+    pub fn close_question(&self, index: usize, policy: ConfirmPolicy) -> Option<Confirm> {
+        let session = self.sessions.get(index)?;
+        if policy == ConfirmPolicy::Never {
+            return None;
+        }
+        let name = format!("{}:{}", index + 1, session.label());
+        let running = busy::busy(&[session.pid()])
+            .first()
+            .copied()
+            .unwrap_or(true);
+        let prompt = match (policy, running) {
+            (_, true) => format!(" Shell {name} is running a command. Close it? [y/N] "),
+            (ConfirmPolicy::Always, false) => format!(" Close shell {name}? [y/N] "),
+            _ => return None,
+        };
+        Some(Confirm::Close {
+            id: session.id(),
+            prompt,
+        })
+    }
+
+    /// Puts a question up for the user to answer.
     pub fn ask(&mut self, confirm: Confirm) {
         self.pending = Some(confirm);
     }

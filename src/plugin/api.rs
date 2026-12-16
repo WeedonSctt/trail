@@ -36,6 +36,7 @@ pub(crate) enum Event {
     Transfer,
     Run,
     TabChange,
+    Terminal,
 }
 
 impl Event {
@@ -47,6 +48,7 @@ impl Event {
         Event::Transfer,
         Event::Run,
         Event::TabChange,
+        Event::Terminal,
     ];
 
     /// The name `trail.on` takes, and `trail.on_<name>` carries.
@@ -59,6 +61,7 @@ impl Event {
             Event::Transfer => "transfer",
             Event::Run => "run",
             Event::TabChange => "tab_change",
+            Event::Terminal => "terminal",
         }
     }
 }
@@ -136,7 +139,7 @@ pub(crate) struct Callbacks {
 const OUTSIDE_CALL: &str =
     "is only available inside a hook, an action or a job callback, not at load time";
 
-/// The read functions, by name. Kept in one list so the engine installs and
+/// The read functions, and `term_open`, which has to read to answer, by name. Kept in one list so the engine installs and
 /// removes exactly the same set.
 pub(crate) const READ_FUNCTIONS: &[&str] = &[
     "selection",
@@ -153,6 +156,8 @@ pub(crate) const READ_FUNCTIONS: &[&str] = &[
     "bookmarks",
     "resolve",
     "history",
+    "terminal",
+    "term_open",
 ];
 
 /// Builds the `trail` global and the app data the engine relies on.
@@ -167,6 +172,7 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
     crate::plugin::transfers::install(lua, &trail)?;
     crate::plugin::places::install(lua, &trail)?;
     crate::plugin::options::install(lua, &trail)?;
+    crate::plugin::panel::install(lua, &trail)?;
     install_utilities(lua, &trail)?;
     install_read_stubs(lua, &trail)?;
     lua.globals().set("trail", trail)?;

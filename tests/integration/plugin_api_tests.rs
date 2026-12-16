@@ -88,7 +88,7 @@ fn fire_select(state: &AppState) {
         .fire_on_select(state, &entry);
 }
 
-fn key(ch: char) -> KeyEvent {
+pub(crate) fn key(ch: char) -> KeyEvent {
     KeyEvent {
         code: KeyCode::Char(ch),
         modifiers: KeyModifiers::NONE,
@@ -598,7 +598,7 @@ fn a_previewer_without_a_match_is_refused_at_load() {
 // ── Staying out of the user's way ─────────────────────────────────────────────
 
 /// Fires `on_fs_change`, which can arrive at any moment, and settles.
-fn fs_change(state: &mut AppState, tx: &mpsc::Sender<WorkerMsg>) {
+pub(crate) fn fs_change(state: &mut AppState, tx: &mpsc::Sender<WorkerMsg>) {
     let cwd = state.cwd.clone();
     let engine = state.plugin_engine.as_ref().unwrap();
     engine.fire_on_fs_change(state, &cwd);
@@ -1109,6 +1109,10 @@ fn the_shipped_plugins_load() {
         (
             "project_tabs",
             include_str!("../../examples/plugins/project_tabs.lua"),
+        ),
+        (
+            "run_here",
+            include_str!("../../examples/plugins/run_here.lua"),
         ),
     ];
     // All of them at once, as a user enabling every example would: they must

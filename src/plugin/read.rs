@@ -14,7 +14,7 @@ use mlua::{Lua, Scope, Table, Value};
 use crate::app::mode::Mode;
 use crate::app::state::{AppState, Entry, EntryKind, GitFileStatus};
 use crate::pathfmt;
-use crate::plugin::{places, results};
+use crate::plugin::{panel, places, results};
 
 /// Lends the read functions over `state` to the plugin about to be called, for
 /// as long as `scope` lasts. Their names are in `api::READ_FUNCTIONS`.
@@ -82,7 +82,7 @@ pub(crate) fn install<'lua, 'scope>(
         "history",
         scope.create_function(move |lua, ()| places::history(lua, state))?,
     )?;
-    Ok(())
+    panel::lend(trail, scope, state)
 }
 
 /// `trail.transfers()`: the copies and moves running now, oldest first.

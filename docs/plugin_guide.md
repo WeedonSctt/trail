@@ -68,6 +68,7 @@ trail.on_marks_change(function(change) ... end)    -- entries were marked or unm
 trail.on_transfer(function(result) ... end)        -- a copy or move ended
 trail.on_run(function(result) ... end)             -- a terminal command ended
 trail.on_tab_change(function(tabs) ... end)        -- another tab, or another number of them
+trail.on_terminal(function(terminal) ... end)      -- the terminal panel opened, closed or changed
 trail.on("select", fn)                             -- the same, by name
 ```
 
@@ -88,6 +89,9 @@ trail.on("select", fn)                             -- the same, by name
   [Copies and moves](#copies-and-moves) for `result`.
 - `on_run` hears the `!` and `:git` commands and any `trail.run` with a `label`, not the
   editor or files opened with `o`. See [Commands in the terminal](#commands-in-the-terminal).
+
+- `on_terminal` fires when the panel is shown, hidden, or gets or loses the keyboard, and when
+  a shell starts or ends. `terminal` is the [`trail.terminal()`](#the-terminal-panel) table.
 
 An error in a hook is shown in the status bar as `plugin <name>: <event>: <error>`.
 
@@ -148,7 +152,7 @@ Trail uses the key, or because the action does not exist — is reported at star
 
 Free in the default keymap: `a`, `b`, `c`, `e`, `f`, `i`, `n`, `r`, `w`, `x`, `z`, every
 capital except `G`, `J`, `K`, `R` and `U`, and any `g` sequence other than `gg`.
-(The built-in `bookmarks` plugin takes `b`; the examples take `gs`, `gv`, `gV`, `gz`, `gn`, `gb`, `gu`, `gU`, `gt` and `g-`.)
+(The built-in `bookmarks` plugin takes `b`; the examples take `gs`, `gv`, `gV`, `gz`, `gn`, `gb`, `gu`, `gU`, `gt`, `gr`, `gR` and `g-`.)
 
 ### Plugins written for Trail before 1.10
 
@@ -328,6 +332,30 @@ They run one after another, in the order asked. Trail stops after four in a row 
 If hooks keep triggering each other — `on_enter_dir` navigating, which fires
 `on_enter_dir` — Trail stops after four rounds and says so.
 
+### The terminal panel
+
+```lua
+local id = trail.term_open{
+    command = "npm run dev",   -- optional; one line, run in the new shell
+    cwd = "@project",          -- optional; the current directory by default
+    profile = "pwsh",          -- optional; a [[terminal.profile]] name
+    focus = true,              -- optional; move the keyboard to it
+}
+```
+
+| Call | Does |
+|---|---|
+| `trail.term_open{ … }` | starts a **new** shell and returns its id. The user can go on using it when the command is done |
+| `trail.term_show{ focus = true }`, `trail.term_hide()` | show the panel, starting a shell if there is none, or hide it. `focus` is optional |
+| `trail.term_close(id)` | close a shell your plugin opened, asking the user first as `[terminal] confirm_close` says |
+| `trail.terminal()` | `{ visible, focused, maximized, active, shells = { { id, n, profile, plugin }, … } }`. `n` is the number on the tab, which shifts; `id` does not. `plugin` is the plugin that opened it, or `nil` |
+
+**A plugin cannot type into a shell that is already open**, not even one it opened: the user may
+be typing there. `trail.term_open` and `term_show` work in an action, a hook or a callback, but
+`focus` does something only in an action the user ran, and while the user is typing in a shell
+a hook or a callback can neither open another nor hide the panel. What a shell prints is not
+available; use [`trail.spawn`](#7-background-jobs) for that.
+
 ### Your plugin's own settings
 
 Each plugin has a config file of its own, `plugins/<name>.toml` in Trail's config directory.
@@ -439,6 +467,7 @@ add its name to `[plugins] enabled`.
 | `test_status.lua` | the last `!cargo test` result stays in the status bar — `on_run` |
 | `upload.lua` | `gu` uploads with rclone, `gU` stops it — a progress bar, `on_output`, `cancel` |
 | `project_tabs.lua` | `gt` opens a tab for each bookmark — `bookmarks`, `tabs`, `options` |
+| `run_here.lua` | `gr` runs the selected script in a new panel shell — `term_open` |
 | `jump_back.lua` | `g-` toggles between the last two directories — plugin state across events |
 
 The built-in `bookmarks` plugin binds `b` to bookmark the current directory.

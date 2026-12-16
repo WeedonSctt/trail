@@ -17,6 +17,7 @@
 //! - `transfers` — copies and moves plugins ask for.
 //! - `places` — where the paths plugins give lead; bookmarks, jumps and tabs.
 //! - `options` — a plugin's own config file, and saving one of Trail's settings.
+//! - `panel` — the terminal panel: new shells for plugins.
 //! - `files` — the requests that name files: marks and renames.
 //! - `capture` — running a job's command and reading its output.
 //! - [`jobs`] — commands running in the background for plugins.
@@ -34,6 +35,7 @@ pub mod host;
 pub mod jobs;
 pub mod lua_api;
 pub(crate) mod options;
+pub(crate) mod panel;
 pub(crate) mod places;
 pub mod previewer;
 pub mod read;

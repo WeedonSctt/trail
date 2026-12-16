@@ -34,8 +34,8 @@ pub fn handle_key(state: &mut AppState, key: &KeyEvent) -> KeyOutcome {
                 state.terminal.pending = None;
                 match confirm {
                     Confirm::Quit { cancel, .. } => KeyOutcome::Quit { cancel },
-                    Confirm::Close { .. } => {
-                        state.terminal.close_active();
+                    Confirm::Close { id, .. } => {
+                        state.terminal.close(id);
                         KeyOutcome::Handled
                     }
                 }

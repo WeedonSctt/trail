@@ -34,6 +34,8 @@ pub const SCROLLBACK_ROWS: usize = 2_000;
 pub struct Session {
     id: u64,
     label: String,
+    /// The plugin that opened it, if one did.
+    owner: Option<String>,
     pid: Option<u32>,
     parser: Arc<Mutex<vt100::Parser<Replies>>>,
     /// Set by the reader when it has told the UI about new output, cleared by
@@ -61,6 +63,9 @@ impl std::fmt::Debug for Session {
 impl Session {
     /// Starts `argv` in `cwd` inside a pseudo-terminal of `rows` × `cols`.
     ///
+    /// `command` is typed into the shell once it has printed something, which is
+    /// when it is there to read it. Nobody else has typed into it by then.
+    ///
     /// Output and exit are reported on `notify` as [`WorkerMsg::TerminalOutput`]
     /// and [`WorkerMsg::TerminalExited`], tagged with `id`.
     ///
@@ -74,6 +79,7 @@ impl Session {
         argv: &[String],
         cwd: &Path,
         (rows, cols): (u16, u16),
+        command: Option<&str>,
         notify: mpsc::Sender<WorkerMsg>,
     ) -> Result<Self, String> {
         let (program, args) = argv
@@ -133,6 +139,7 @@ impl Session {
             Arc::clone(&parser),
             Arc::clone(&output_signalled),
             input.clone(),
+            command.map(|line| format!("{line}\r").into_bytes()),
             notify.clone(),
         );
         std::thread::Builder::new()
@@ -147,6 +154,7 @@ impl Session {
         Ok(Self {
             id,
             label: label.to_owned(),
+            owner: None,
             pid,
             parser,
             output_signalled,
@@ -167,6 +175,17 @@ impl Session {
     #[must_use]
     pub fn label(&self) -> &str {
         &self.label
+    }
+
+    /// The plugin that opened it, or `None` for the user's own.
+    #[must_use]
+    pub fn owner(&self) -> Option<&str> {
+        self.owner.as_deref()
+    }
+
+    /// Says which plugin opened it.
+    pub(super) fn set_owner(&mut self, plugin: Option<&str>) {
+        self.owner = plugin.map(str::to_owned);
     }
 
     /// The shell's process id, when the platform reported one.
@@ -280,6 +299,7 @@ fn spawn_reader(
     parser: Arc<Mutex<vt100::Parser<Replies>>>,
     signalled: Arc<AtomicBool>,
     input: std_mpsc::Sender<Vec<u8>>,
+    mut command: Option<Vec<u8>>,
     notify: mpsc::Sender<WorkerMsg>,
 ) {
     let spawned = std::thread::Builder::new()
@@ -298,6 +318,11 @@ fn spawn_reader(
                 };
                 if !replies.is_empty() {
                     let _ = input.send(replies);
+                }
+                // After the replies: a Windows pseudo-console starts by asking
+                // where the cursor is, and waits for that before anything else.
+                if let Some(line) = command.take() {
+                    let _ = input.send(line);
                 }
                 if !signalled.swap(true, Ordering::AcqRel)
                     && notify.try_send(WorkerMsg::TerminalOutput { id }).is_err()
@@ -376,7 +401,7 @@ mod tests {
         } else {
             vec!["/bin/sh".into()]
         };
-        let session = Session::spawn(1, "test", &argv, dir.path(), (10, 60), tx).unwrap();
+        let session = Session::spawn(1, "test", &argv, dir.path(), (10, 60), None, tx).unwrap();
         session.write(b"echo trail-marker-42\r".to_vec());
 
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);

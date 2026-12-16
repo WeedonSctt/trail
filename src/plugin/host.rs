@@ -29,6 +29,7 @@ use crate::plugin::announce::{self, Announced};
 use crate::plugin::files::{self, Relist};
 use crate::plugin::jobs::Jobs;
 use crate::plugin::options;
+use crate::plugin::panel;
 use crate::plugin::places::{self, is_relative, locate};
 use crate::plugin::request::{
     Cause, CommandSpec, Origin, PluginRequest, QueuedRequest, TransferPlan,
@@ -190,6 +191,7 @@ fn means_here(request: &PluginRequest) -> bool {
             is_relative(path)
         }
         PluginRequest::AddBookmark { path, .. } => path.as_deref().map_or(true, is_relative),
+        PluginRequest::TermOpen(shell) => shell.cwd.as_deref().map_or(true, is_relative),
         PluginRequest::Mark(paths) | PluginRequest::Unmark(paths) => {
             paths.iter().any(|p| is_relative(p))
         }
@@ -478,6 +480,22 @@ fn apply_request(queued: QueuedRequest, state: &mut AppState, worker_tx: &mpsc::
         PluginRequest::Cancel(id) => state.plugins.jobs.cancel(plugin, id),
         PluginRequest::Progress { id, progress } => {
             state.dirty |= state.plugins.jobs.set_progress(plugin, id, progress);
+        }
+        PluginRequest::TermOpen(shell) => {
+            let result = panel::open(state, plugin, cause, &shell);
+            report(state, plugin, "term_open", result);
+        }
+        PluginRequest::TermShow { focus } => {
+            let result = panel::show(state, cause, focus);
+            report(state, plugin, "term_show", result);
+        }
+        PluginRequest::TermHide => {
+            let result = panel::hide(state, cause);
+            report(state, plugin, "term_hide", result);
+        }
+        PluginRequest::TermClose(id) => {
+            let result = panel::close(state, plugin, cause, id);
+            report(state, plugin, "term_close", result);
         }
         PluginRequest::Notify(text) => state.notify(text),
         PluginRequest::Error(text) => state.set_error(text),

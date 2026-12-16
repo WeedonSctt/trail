@@ -82,6 +82,21 @@ pub enum TransferPlan {
     Items(Vec<(String, String)>),
 }
 
+/// The shell `trail.term_open` is to start.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShellSpec {
+    /// The id it will have, already told to the plugin.
+    pub id: u64,
+    /// A command line to run in it.
+    pub command: Option<String>,
+    /// Where it starts; the current directory when `None`.
+    pub cwd: Option<String>,
+    /// The profile to start it from; the default one when `None`.
+    pub profile: Option<String>,
+    /// Whether the plugin wants the keyboard to move to it.
+    pub focus: bool,
+}
+
 /// A request, with who made it and why.
 #[derive(Debug, Clone, PartialEq)]
 pub struct QueuedRequest {
@@ -205,6 +220,17 @@ pub enum PluginRequest {
         /// How far it has got.
         progress: JobProgress,
     },
+    /// Start a new terminal panel shell.
+    TermOpen(ShellSpec),
+    /// Show the terminal panel, with the keyboard in it or not.
+    TermShow {
+        /// Whether the keyboard moves to the shell.
+        focus: bool,
+    },
+    /// Hide the terminal panel.
+    TermHide,
+    /// Close the shell with this id, if the plugin opened it.
+    TermClose(u64),
     /// Show a notice.
     Notify(String),
     /// Show an error.

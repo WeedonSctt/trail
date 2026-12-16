@@ -3,8 +3,8 @@
 //! Two kinds of thing, both delivered from [`crate::plugin::host::settle`], so
 //! a hook never runs in the middle of another piece of Trail's work:
 //!
-//! - **State that can be compared**: the directory, the selection, the marks
-//!   and the tabs. [`changes`] compares them with what plugins were last told, which
+//! - **State that can be compared**: the directory, the selection, the marks,
+//!   the tabs and the terminal panel. [`changes`] compares them with what plugins were last told, which
 //!   covers every way they can change.
 //! - **Things that happen once**: a copy or a command ended. They are noted as
 //!   they happen, and [`deliver`] passes each on once.
@@ -35,6 +35,9 @@ pub(crate) struct Announced {
     /// The active tab and how many there were. `None` until the first settle:
     /// the tab Trail starts with is not a change.
     tabs: Option<(usize, usize)>,
+    /// The terminal panel: whether it is shown, whether it has the keyboard,
+    /// and the ids of its shells.
+    terminal: Option<(bool, bool, Vec<u64>)>,
     /// Things that have happened, oldest first.
     happened: Vec<Happened>,
 }
@@ -170,6 +173,30 @@ pub(crate) fn changes(state: &mut AppState) {
                 read::tabs(lua, state)?.into_lua_multi(lua)
             });
         }
+    }
+    terminal(state);
+}
+
+/// Fires `on_terminal` if the panel opened, closed or changed focus, or a
+/// shell started or ended.
+fn terminal(state: &mut AppState) {
+    if !listens(state, Event::Terminal) {
+        return;
+    }
+    let panel = &state.terminal;
+    let now = (
+        panel.is_visible(),
+        panel.shell_focused(),
+        panel.sessions().iter().map(|s| s.id()).collect(),
+    );
+    if state.plugins.announced.terminal.as_ref() == Some(&now) {
+        return;
+    }
+    let first = state.plugins.announced.terminal.replace(now).is_none();
+    if let (false, Some(engine)) = (first, &state.plugin_engine) {
+        engine.fire_event(state, Event::Terminal, |lua| {
+            crate::plugin::panel::terminal(lua, state)?.into_lua_multi(lua)
+        });
     }
 }
 

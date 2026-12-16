@@ -4,13 +4,18 @@
 
 use std::fs;
 use std::path::Path;
+use std::time::{Duration, Instant};
+
+use tokio::sync::mpsc;
 
 use trail::app::state::AppState;
 use trail::plugin::bookmarks::BookmarkStore;
 use trail::plugin::PluginEngine;
-use trail::workers;
+use trail::workers::{self, WorkerMsg};
 
-use crate::plugin_api_tests::{fixture, notice, press, run_action, settle, with_plugin};
+use crate::plugin_api_tests::{
+    fixture, fs_change, key, notice, press, run_action, settle, status, with_plugin,
+};
 
 /// Gives `state` bookmarks kept in `dir`.
 fn with_bookmarks(state: &mut AppState, dir: &Path, marks: &[(&str, &Path)]) {
@@ -297,4 +302,140 @@ fn mistakes_in_a_plugins_settings_are_said() {
         error.contains("opt.toml") && error.contains("line 2"),
         "{error}"
     );
+}
+
+// ── Terminal panel ────────────────────────────────────────────────────────────
+
+/// A state whose panel shells are `cmd.exe` or `/bin/sh`, with one plugin.
+fn with_panel(dir: &Path, source: &str) -> (AppState, mpsc::Sender<WorkerMsg>) {
+    let mut state = with_plugin(dir, source);
+    let command: &[&str] = if cfg!(windows) {
+        &["cmd.exe", "/Q"]
+    } else {
+        &["/bin/sh"]
+    };
+    state.config.terminal.profile = vec![trail::config::TerminalProfile {
+        name: "sh".to_owned(),
+        command: command.iter().map(|s| (*s).to_owned()).collect(),
+    }];
+    let (tx, rx) = workers::channel();
+    // Leaked so that the shells' threads can go on reporting.
+    std::mem::forget(rx);
+    state.terminal.attach(tx.clone());
+    (state, tx)
+}
+
+const PANEL: &str = r#"
+local id
+trail.on_fs_change(function() trail.term_open{ focus = true } end)
+trail.register_action("open", function(command)
+    id = trail.term_open{ command = command, cwd = "sub", focus = false }
+end)
+trail.register_action("focus", function() trail.term_show{ focus = true } end)
+trail.register_action("close", function() trail.term_close(id) end)
+trail.register_action("close_first", function()
+    trail.term_close(trail.terminal().shells[1].id)
+end)
+trail.register_action("show", function()
+    local t = trail.terminal()
+    local first = t.shells[1]
+    return #t.shells .. " " .. tostring(t.focused) .. " " .. (first and first.plugin or "user")
+        .. " " .. tostring(first and first.id == id)
+end)
+"#;
+
+#[test]
+fn a_plugin_runs_a_command_in_a_shell_of_its_own() {
+    let dir = fixture();
+    let (mut state, tx) = with_panel(dir.path(), PANEL);
+    run_action(&mut state, &tx, "open", "echo made> here.txt");
+    run_action(&mut state, &tx, "show", "");
+    assert_eq!(notice(&state), "1 false test true");
+
+    let made = dir.path().join("sub/here.txt");
+    let started = Instant::now();
+    while !made.exists() {
+        assert!(started.elapsed().as_secs() < 30, "the command never ran");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    state.config.terminal.confirm_close = "never".to_owned();
+    run_action(&mut state, &tx, "close", "");
+    assert!(state.terminal.sessions().is_empty());
+}
+
+#[test]
+fn a_command_with_a_line_break_in_it_is_refused() {
+    let dir = fixture();
+    let (mut state, tx) = with_panel(dir.path(), PANEL);
+    run_action(&mut state, &tx, "open", "echo one\recho two");
+    assert!(notice(&state).contains("one line"), "{}", notice(&state));
+    assert!(state.terminal.sessions().is_empty());
+}
+
+#[test]
+fn only_the_users_key_moves_the_keyboard_to_a_shell() {
+    let dir = fixture();
+    let (mut state, tx) = with_panel(dir.path(), PANEL);
+    fs_change(&mut state, &tx);
+    assert_eq!(state.terminal.sessions().len(), 1);
+    assert!(!state.terminal.shell_focused(), "asked for from a hook");
+
+    run_action(&mut state, &tx, "focus", "");
+    assert!(state.terminal.shell_focused());
+    fs_change(&mut state, &tx);
+    assert_eq!(state.terminal.sessions().len(), 1, "the user is typing");
+    assert!(notice(&state).contains("typed in"), "{}", notice(&state));
+    state.terminal.close_active();
+}
+
+#[test]
+fn a_plugin_closes_only_its_own_shells() {
+    let dir = fixture();
+    let (mut state, tx) = with_panel(dir.path(), PANEL);
+    let config = state.config.terminal.clone();
+    state.terminal.new_shell(&config, None, dir.path()).unwrap();
+    state.terminal.release_keyboard();
+    run_action(&mut state, &tx, "close_first", "");
+    assert!(
+        notice(&state).contains("only the plugin"),
+        "{}",
+        notice(&state)
+    );
+    assert_eq!(state.terminal.sessions().len(), 1);
+
+    // Its own, with a question to answer first.
+    run_action(&mut state, &tx, "open", "");
+    state.config.terminal.confirm_close = "always".to_owned();
+    run_action(&mut state, &tx, "close", "");
+    assert!(state.terminal.pending().is_some());
+    trail::terminal::handle_key(&mut state, &key('y'));
+    assert_eq!(state.terminal.sessions().len(), 1);
+    assert_eq!(state.terminal.sessions()[0].owner(), None);
+    state.terminal.close_active();
+}
+
+#[test]
+fn the_panel_is_heard() {
+    let dir = fixture();
+    let (mut state, tx) = with_panel(
+        dir.path(),
+        r#"
+trail.on_terminal(function(t)
+    trail.set_status(tostring(t.visible) .. " " .. tostring(t.focused) .. " " .. #t.shells)
+end)
+"#,
+    );
+    settle(&mut state, &tx);
+    assert_eq!(
+        status(&state),
+        None,
+        "the panel Trail starts with is no news"
+    );
+    let config = state.config.terminal.clone();
+    state.terminal.new_shell(&config, None, dir.path()).unwrap();
+    settle(&mut state, &tx);
+    assert_eq!(status(&state).as_deref(), Some("true true 1"));
+    state.terminal.close_active();
+    settle(&mut state, &tx);
+    assert_eq!(status(&state).as_deref(), Some("false false 0"));
 }
