@@ -22,7 +22,7 @@ use trail::workers::{self, WorkerMsg};
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 /// `<tmp>/{alpha.txt, beta.txt, gamma.md, sub/}`.
-fn fixture() -> TempDir {
+pub(crate) fn fixture() -> TempDir {
     let dir = tempfile::tempdir().expect("tempdir");
     fs::write(dir.path().join("alpha.txt"), "a").unwrap();
     fs::write(dir.path().join("beta.txt"), "bb").unwrap();
@@ -32,7 +32,7 @@ fn fixture() -> TempDir {
 }
 
 /// A state over `dir` with one plugin, `test`, loaded from `source`.
-fn with_plugin(dir: &Path, source: &str) -> AppState {
+pub(crate) fn with_plugin(dir: &Path, source: &str) -> AppState {
     let mut state = AppState::new(dir.to_owned()).unwrap();
     let mut engine = PluginEngine::new().unwrap();
     engine
@@ -43,12 +43,17 @@ fn with_plugin(dir: &Path, source: &str) -> AppState {
 }
 
 /// Applies everything queued, the way the event loop does after each event.
-fn settle(state: &mut AppState, tx: &mpsc::Sender<WorkerMsg>) {
+pub(crate) fn settle(state: &mut AppState, tx: &mpsc::Sender<WorkerMsg>) {
     host::settle(state, tx, &mut |_| {});
 }
 
 /// Runs `:plugin <name> <arg>` and settles, as a keystroke bound to it would.
-fn run_action(state: &mut AppState, tx: &mpsc::Sender<WorkerMsg>, name: &str, arg: &str) {
+pub(crate) fn run_action(
+    state: &mut AppState,
+    tx: &mpsc::Sender<WorkerMsg>,
+    name: &str,
+    arg: &str,
+) {
     actions::apply(
         Action::ExecuteCommand(ParsedCommand::Plugin {
             name: name.to_owned(),
@@ -60,7 +65,7 @@ fn run_action(state: &mut AppState, tx: &mpsc::Sender<WorkerMsg>, name: &str, ar
     settle(state, tx);
 }
 
-fn notice(state: &AppState) -> String {
+pub(crate) fn notice(state: &AppState) -> String {
     state
         .notice
         .as_ref()
@@ -69,7 +74,7 @@ fn notice(state: &AppState) -> String {
 }
 
 /// What the plugin segment of the status bar holds.
-fn status(state: &AppState) -> Option<String> {
+pub(crate) fn status(state: &AppState) -> Option<String> {
     let parts: Vec<&str> = state.plugins.statuses().collect();
     (!parts.is_empty()).then(|| parts.join(" · "))
 }
@@ -600,7 +605,7 @@ fn fs_change(state: &mut AppState, tx: &mpsc::Sender<WorkerMsg>) {
     settle(state, tx);
 }
 
-fn select(state: &mut AppState, name: &str) {
+pub(crate) fn select(state: &mut AppState, name: &str) {
     let index = state
         .filtered_entries()
         .position(|(_, e)| e.file_name == name);
@@ -844,10 +849,14 @@ trail.register_action("v", function() print("x"); return trail.version() end)
 // ── Marks, targets and renames ────────────────────────────────────────────────
 
 /// Presses `keys` in whatever mode `state` is in, as the event loop would.
-fn press(state: &mut AppState, tx: &mpsc::Sender<WorkerMsg>, keys: &str) {
+pub(crate) fn press(state: &mut AppState, tx: &mpsc::Sender<WorkerMsg>, keys: &str) {
     let mut ctx = trail::input::InputCtx::default();
     for ch in keys.chars() {
-        let action = trail::input::dispatch(key(ch), state, &mut ctx);
+        let mut pressed = key(ch);
+        if ch == '\n' {
+            pressed.code = KeyCode::Enter;
+        }
+        let action = trail::input::dispatch(pressed, state, &mut ctx);
         let prefix = matches!(action, Some(Action::SetPendingNavKey(_)));
         if let Some(action) = action {
             actions::apply(action, state).unwrap();
@@ -1090,6 +1099,11 @@ fn the_shipped_plugins_load() {
         (
             "number_files",
             include_str!("../../examples/plugins/number_files.lua"),
+        ),
+        ("backup", include_str!("../../examples/plugins/backup.lua")),
+        (
+            "test_status",
+            include_str!("../../examples/plugins/test_status.lua"),
         ),
     ];
     // All of them at once, as a user enabling every example would: they must

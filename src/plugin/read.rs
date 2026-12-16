@@ -9,11 +9,79 @@
 use std::path::PathBuf;
 use std::time::UNIX_EPOCH;
 
-use mlua::{Lua, Table, Value};
+use mlua::{Lua, Scope, Table, Value};
 
 use crate::app::mode::Mode;
 use crate::app::state::{AppState, Entry, EntryKind, GitFileStatus};
 use crate::pathfmt;
+use crate::plugin::results;
+
+/// Lends the read functions over `state` to the plugin about to be called, for
+/// as long as `scope` lasts. Their names are in `api::READ_FUNCTIONS`.
+pub(crate) fn install<'lua, 'scope>(
+    trail: &Table<'lua>,
+    scope: &Scope<'lua, 'scope>,
+    state: &'scope AppState,
+) -> mlua::Result<()> {
+    trail.set(
+        "selection",
+        scope.create_function(move |lua, ()| selection(lua, state))?,
+    )?;
+    trail.set(
+        "entries",
+        scope.create_function(move |lua, ()| entries(lua, state))?,
+    )?;
+    trail.set(
+        "cwd",
+        scope.create_function(move |lua, ()| cwd(lua, state))?,
+    )?;
+    trail.set(
+        "config",
+        scope.create_function(move |lua, key: String| config(lua, state, &key))?,
+    )?;
+    trail.set(
+        "tabs",
+        scope.create_function(move |lua, ()| tabs(lua, state))?,
+    )?;
+    trail.set("mode", scope.create_function(move |_, ()| Ok(mode(state)))?)?;
+    trail.set(
+        "marks",
+        scope.create_function(move |_, ()| Ok(marks(state)))?,
+    )?;
+    trail.set(
+        "targets",
+        scope.create_function(move |lua, ()| targets(lua, state))?,
+    )?;
+    trail.set(
+        "transfers",
+        scope.create_function(move |lua, ()| transfers(lua, state))?,
+    )?;
+    trail.set(
+        "last_run",
+        scope.create_function(move |lua, ()| last_run(lua, state))?,
+    )?;
+    Ok(())
+}
+
+/// `trail.transfers()`: the copies and moves running now, oldest first.
+pub fn transfers<'lua>(lua: &'lua Lua, state: &AppState) -> mlua::Result<Vec<Table<'lua>>> {
+    state
+        .transfers
+        .active()
+        .iter()
+        .map(|active| results::active_transfer(lua, active))
+        .collect()
+}
+
+/// `trail.last_run()`: how the newest command ended, or `nil` before the first.
+pub fn last_run<'lua>(lua: &'lua Lua, state: &AppState) -> mlua::Result<Option<Table<'lua>>> {
+    state
+        .plugins
+        .last_run
+        .as_ref()
+        .map(|run| results::run(lua, run))
+        .transpose()
+}
 
 /// The table a plugin sees for one entry.
 ///

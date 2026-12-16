@@ -12,6 +12,10 @@
 //! - [`read`] — the read surface, built from `&AppState` on demand.
 //! - [`request`] — what a plugin can ask for.
 //! - [`host`] — applying those requests after the call returns.
+//! - `announce` — telling plugins what changed and what ended.
+//! - [`results`] — the tables for what ended.
+//! - `transfers` — copies and moves plugins ask for.
+//! - `places` — where the paths plugins give lead.
 //! - `files` — the requests that name files: marks and renames.
 //! - [`jobs`] — commands running in the background for plugins.
 //! - [`previewer`] — declarative, command-backed preview providers.
@@ -19,15 +23,19 @@
 //! The bookmark store (`bookmarks`) is a pure-Rust companion module that
 //! the example bookmarks plugin delegates to for persistence.
 
+pub(crate) mod announce;
 pub mod api;
 pub mod bookmarks;
 pub(crate) mod files;
 pub mod host;
 pub mod jobs;
 pub mod lua_api;
+pub(crate) mod places;
 pub mod previewer;
 pub mod read;
 pub mod request;
+pub mod results;
+pub(crate) mod transfers;
 pub mod writes;
 
 // clippy: unused_imports — `PluginError` is re-exported for the library

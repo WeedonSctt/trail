@@ -9,7 +9,7 @@ use std::path::PathBuf;
 
 use mlua::{Function, Lua, Table, Value};
 
-use crate::plugin::api::{hook, push, Callbacks};
+use crate::plugin::api::{callback, keep_callback, next_id, push};
 use crate::plugin::request::{CommandSpec, PluginRequest};
 
 /// Reads a command: a string runs through the shell, a table is an argv.
@@ -30,7 +30,7 @@ pub(crate) fn command_spec(value: Value, what: &str) -> mlua::Result<CommandSpec
 }
 
 /// Reads one path, or an array of them.
-fn path_list(value: Value, what: &str) -> mlua::Result<Vec<String>> {
+pub(crate) fn path_list(value: Value, what: &str) -> mlua::Result<Vec<String>> {
     match value {
         Value::String(s) => Ok(vec![s.to_str()?.to_owned()]),
         Value::Table(t) => t.sequence_values::<String>().collect(),
@@ -193,10 +193,11 @@ pub(crate) fn install_writes(lua: &Lua, trail: &Table) -> mlua::Result<()> {
         "run",
         lua.create_function(|lua, (cmd, opts): (Value, Option<Table>)| {
             let cmd = command_spec(cmd, "run `cmd`")?;
-            let pause: Option<String> = match opts {
-                Some(o) => o.get("pause")?,
-                None => None,
+            let opts = match opts {
+                Some(opts) => opts,
+                None => lua.create_table()?,
             };
+            let pause: Option<String> = opts.get("pause")?;
             if let Some(p) = &pause {
                 if crate::actions::shell_exec::ShellPause::parse(p).is_none() {
                     return Err(mlua::Error::RuntimeError(format!(
@@ -204,7 +205,16 @@ pub(crate) fn install_writes(lua: &Lua, trail: &Table) -> mlua::Result<()> {
                     )));
                 }
             }
-            push(lua, PluginRequest::Run { cmd, pause })
+            let label: Option<String> = opts.get("label")?;
+            let on_exit: Option<Function> = opts.get("on_exit")?;
+            let request = PluginRequest::Run {
+                cmd,
+                pause,
+                label: label.filter(|l| !l.trim().is_empty()),
+                cwd: opts.get("cwd")?,
+                on_exit: on_exit.map(|f| callback(lua, f)).transpose()?,
+            };
+            push(lua, request)
         })?,
     )?;
     trail.set(
@@ -214,18 +224,10 @@ pub(crate) fn install_writes(lua: &Lua, trail: &Table) -> mlua::Result<()> {
             let cwd: Option<String> = spec.get("cwd")?;
             let wait_on_exit: Option<bool> = spec.get("wait_on_exit")?;
             let on_exit: Option<Function> = spec.get("on_exit")?;
-            let callback = on_exit.map(|f| hook(lua, f)).transpose()?;
-            let id = {
-                let mut jobs = lua
-                    .app_data_mut::<Callbacks>()
-                    .ok_or_else(|| mlua::Error::RuntimeError("job table missing".to_owned()))?;
-                jobs.next_id += 1;
-                let id = jobs.next_id;
-                if let Some(cb) = callback {
-                    jobs.by_job.insert(id, cb);
-                }
-                id
-            };
+            let id = next_id(lua)?;
+            if let Some(f) = on_exit {
+                keep_callback(lua, id, f)?;
+            }
             push(
                 lua,
                 PluginRequest::Spawn {

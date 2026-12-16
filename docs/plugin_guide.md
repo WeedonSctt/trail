@@ -65,6 +65,8 @@ trail.on_select(function(path, entry) ... end)     -- the selection changed
 trail.on_enter_dir(function(path, dir) ... end)    -- the current directory changed
 trail.on_fs_change(function(path) ... end)         -- files changed in the current directory
 trail.on_marks_change(function(change) ... end)    -- entries were marked or unmarked
+trail.on_transfer(function(result) ... end)        -- a copy or move ended
+trail.on_run(function(result) ... end)             -- a terminal command ended
 trail.on("select", fn)                             -- the same, by name
 ```
 
@@ -80,6 +82,11 @@ trail.on("select", fn)                             -- the same, by name
 - `on_marks_change` fires however the marks changed, by the user or a plugin. `change` is
   `{ count, added, removed }`: how many are marked now, and the paths that were added and
   removed.
+
+- `on_transfer` hears every copy and move, yours and the user's. See
+  [Copies and moves](#copies-and-moves) for `result`.
+- `on_run` hears the `!` and `:git` commands and any `trail.run` with a `label`, not the
+  editor or files opened with `o`. See [Commands in the terminal](#commands-in-the-terminal).
 
 An error in a hook is shown in the status bar as `plugin <name>: <event>: <error>`.
 
@@ -140,7 +147,7 @@ Trail uses the key, or because the action does not exist — is reported at star
 
 Free in the default keymap: `a`, `b`, `c`, `e`, `f`, `i`, `n`, `r`, `w`, `x`, `z`, every
 capital except `G`, `J`, `K`, `R` and `U`, and any `g` sequence other than `gg`.
-(The built-in `bookmarks` plugin takes `b`; the examples take `gs`, `gv`, `gV`, `gz`, `gn` and `g-`.)
+(The built-in `bookmarks` plugin takes `b`; the examples take `gs`, `gv`, `gV`, `gz`, `gn`, `gb` and `g-`.)
 
 ### Plugins written for Trail before 1.10
 
@@ -165,6 +172,8 @@ file, where there is nothing to read yet.
 | `trail.tabs()` | `{ count, active }`, 1-based |
 | `trail.mode()` | `"navigation"`, `"search"`, `"command"`, `"visual"` (selecting a range with `v`) or `"tabs"` (the tab panel has the keyboard) |
 | `trail.version()` | Trail's version, e.g. `"1.10.0"` — available everywhere |
+| `trail.transfers()` | the copies and moves running now: `{ id, kind, source, counting, entries_done, entries_total, bytes_done, bytes_total, percent, into }`. `percent` is `nil` until something has been measured, and for a move that copies nothing |
+| `trail.last_run()` | how the newest command ended, the [same table](#commands-in-the-terminal) `on_run` gets, or `nil` |
 
 ### Marks and targets
 
@@ -215,9 +224,10 @@ made them. Reading after writing in the same call sees the old state.
 | `trail.set_hidden(true)` | show or hide hidden files |
 | `trail.yank(text)` | copy to the clipboard |
 | `trail.set_config(key, value)` | change a setting for this session. The user's `:config write` does not save it |
-| `trail.command("mkdir build")` | run a Trail command, as if typed after `:` |
+| `trail.transfer{ … }` | copy or move files in the background; see below |
+| `trail.command("mkdir build")` | run a Trail command, as if typed after `:`. `"!make"` runs a shell command |
 | `trail.open_tab(path)`, `trail.close_tab()` | as `Ctrl-t`, `Ctrl-w`; `path` is optional |
-| `trail.run(cmd, { pause = "never" })` | leave the screen and run a command in the terminal, as `!` does |
+| `trail.run(cmd, { … })` | leave the screen and run a command in the terminal, as `!` does; see below |
 | `trail.notify(text)`, `trail.error(text)` | a message in the status bar |
 | `trail.set_status(text)` | your plugin's lasting segment in the middle of the status bar; `nil` clears it |
 | `trail.log(text)`, `print(…)` | a line in Trail's log file |
@@ -235,6 +245,55 @@ prompt, and a plugin cannot raise that on your behalf.
 A plugin cannot change the mode, the search query or the preview contents, and cannot
 press keys for you.
 
+### Copies and moves
+
+```lua
+trail.transfer{
+    kind = "copy",                     -- or "move"
+    from = trail.targets().paths,      -- a path or a table of them
+    to = "@backup",                    -- an existing directory; @name is a bookmark
+    on_done = function(result) ... end,  -- optional
+}
+```
+
+It runs like `:cp` and `:mv`: in the background, with the progress bar, and **never over an
+existing file**. To choose the new names, give
+`items = { { from = "a.txt", to = "docs/b.txt" }, … }` in place of `from` and `to`.
+
+`result` is `{ id, kind, source, ok, done, skipped, vanished, failed }`:
+
+| Field | |
+|---|---|
+| `source` | `"user"`, or the name of the plugin that asked |
+| `ok` | nothing failed, and at least one entry was transferred |
+| `done` | `{ { from, to }, … }` |
+| `skipped` | paths left alone because the name was taken |
+| `vanished` | paths that were gone when their turn came |
+| `failed` | `{ { path, reason }, … }` |
+
+If the copy cannot start, because `to` is not a directory for example, `on_done` is still
+called, with every entry in `failed`. A copy cannot be cancelled.
+
+### Commands in the terminal
+
+```lua
+trail.run("cargo test", {
+    label = "cargo test",              -- optional; see below
+    cwd = "@project",                  -- optional; the current directory by default
+    pause = "never",                   -- optional; overrides [general] shell_pause
+    on_exit = function(result) ... end,  -- optional
+})
+```
+
+With a `label` the command is shown as one of the user's: the result block under its output,
+with `r` to run it again, and a line in the status bar. Without one only a failure is
+reported, as for the editor.
+
+`result` is `{ label, program, source, ok, code, reason, elapsed, cwd }`. `code` is `nil` for a
+command that was killed or never started; `reason` says why it could not start; `elapsed` is in
+seconds. The command's output went to the terminal, so it is not in `result`. Use
+[`trail.spawn`](#7-background-jobs) when you need the output.
+
 ### When a write waits
 
 If the user is in the middle of something — answering a delete prompt, typing a search or a
@@ -243,7 +302,7 @@ Otherwise a background job that moved the selection could change what their `y` 
 Messages, `set_status`, `yank`, `marks_used` and `spawn` never wait.
 
 A waiting write that depends on where the user is (`select`, `move`, `go_parent`, `back`,
-`forward`, `command`, `run`, `close_tab`) is dropped if they have moved to another entry or
+`forward`, `command`, `run` without a `cwd`, `close_tab`) is dropped if they have moved to another entry or
 directory by then, and so is any write given a relative path.
 
 ### What needs a key press
@@ -326,6 +385,8 @@ add its name to `[plugins] enabled`.
 | `json_preview.lua` | pretty-printed JSON — a previewer |
 | `zip_targets.lua` | `gz` archives the range, the marks or the selection — `targets`, a visual mode key, `@` |
 | `number_files.lua` | `gn` renames them `001-…`, `002-…` — `trail.rename` |
+| `backup.lua` | `gb` copies them to the directory bookmarked as `backup` — `transfer`, `on_done` |
+| `test_status.lua` | the last `!cargo test` result stays in the status bar — `on_run` |
 | `jump_back.lua` | `g-` toggles between the last two directories — plugin state across events |
 
 The built-in `bookmarks` plugin binds `b` to bookmark the current directory.

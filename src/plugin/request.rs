@@ -8,6 +8,8 @@
 
 use std::path::PathBuf;
 
+use crate::actions::transfer::TransferKind;
+
 /// How a command a plugin runs is spelled.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CommandSpec {
@@ -32,6 +34,53 @@ pub enum Cause {
     Action,
     /// Something the plugin started has finished.
     Callback,
+}
+
+/// Who started a copy, a move or a terminal command.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum Origin {
+    /// The user: a key they pressed or a command they typed.
+    #[default]
+    User,
+    /// A plugin.
+    Plugin {
+        /// Its name.
+        name: String,
+        /// The Lua callback waiting for the result, if it gave one.
+        callback: Option<u64>,
+    },
+}
+
+impl Origin {
+    /// What a plugin sees as `source`: `user`, or the plugin's name.
+    pub fn name(&self) -> &str {
+        match self {
+            Origin::User => "user",
+            Origin::Plugin { name, .. } => name,
+        }
+    }
+
+    /// The callback waiting for the result, if there is one.
+    pub fn callback(&self) -> Option<u64> {
+        match self {
+            Origin::User => None,
+            Origin::Plugin { callback, .. } => *callback,
+        }
+    }
+}
+
+/// What `trail.transfer` is to copy or move, and where to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TransferPlan {
+    /// Entries into one existing directory, under their own names.
+    Into {
+        /// The entries.
+        from: Vec<String>,
+        /// The directory.
+        to: String,
+    },
+    /// Each entry to a destination of its own, name included.
+    Items(Vec<(String, String)>),
 }
 
 /// A request, with who made it and why.
@@ -110,6 +159,21 @@ pub enum PluginRequest {
         cmd: CommandSpec,
         /// A `[general] shell_pause` value overriding the configured one.
         pause: Option<String>,
+        /// What to show it as. Without one it reports only a failure.
+        label: Option<String>,
+        /// Working directory; the current directory when `None`.
+        cwd: Option<String>,
+        /// The callback to give the result to.
+        on_exit: Option<u64>,
+    },
+    /// Copy or move entries in the background.
+    Transfer {
+        /// Copy or move.
+        kind: TransferKind,
+        /// What goes where.
+        plan: TransferPlan,
+        /// The callback to give the result to.
+        on_done: Option<u64>,
     },
     /// Run a command in the background and report back to job `id`.
     Spawn {

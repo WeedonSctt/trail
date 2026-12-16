@@ -8,7 +8,7 @@ against v1.9.1 and replayed onto v1.15.1 with only the changes needed to compile
 nothing about marks, background transfers, command results, the terminal panel or anything
 else Trail gained in between. The **second layer**, designed here on 2026-12-15 and not built
 yet, brings the API up to v1.15.1. Anything marked **planned** belongs to it; everything else
-exists on the branch. §10 gives the build order; its steps 0 and 1 are done.
+exists on the branch. §10 gives the build order and says which steps are done.
 
 User-facing reference: [`plugin_guide.md`](plugin_guide.md). Triage entry:
 [`upcoming_features.md`](upcoming_features.md) §2.14.
@@ -159,7 +159,7 @@ what the action asked for (§4.9).
 
 `AppState::pending_external` holds one command. Further ones a plugin asks for wait behind it,
 first in, first out (`host::next_command`). The event loop runs one, settles, then takes the
-next; delivering its result first is planned (§4.11). A command's return can make a plugin ask
+next, after delivering the result of the first (§4.11). A command's return can make a plugin ask
 for another, so a chain is cut at **four commands per event**, with an error, for the same
 reason as the four rounds in §3.2.
 
@@ -169,13 +169,14 @@ Two ways, both inside `plugin::host::settle`, so a hook never runs in the middle
 piece of Trail's work:
 
 - **State that can be compared** (directory, selection, marks, tabs, terminal panel): `settle`
-  compares it with what plugins were last told. `host::announce` does this for the directory,
+  compares it with what plugins were last told. `announce::changes` does this for the directory,
   selection and marks; the rest are planned. One rule covers every way the state can change,
   including ones added later. Marks are compared only when a plugin listens, and copied only
   when they differ.
-- **Things that happen once** (a command ended, a transfer ended), **planned**: `actions::report_run` and
-  `transfer::finish` push an event onto a small queue in `AppState`, which `settle` delivers.
-  Nothing is pushed when no plugin listens.
+- **Things that happen once** (a command ended, a transfer ended): `actions::report_run` and
+  `transfer::finish` note it in a small queue in `AppState`, which `announce::deliver` empties
+  at the start of each round. Nothing is noted when no plugin listens. One that ends after the
+  last round waits for the next event, so that its answer is not dropped with the rest.
 
 ---
 
@@ -190,16 +191,16 @@ piece of Trail's work:
 | `trail.on_fs_change(fn)` **(new)** | the watcher reports a change in the current directory | `path` |
 | `trail.on(event, fn)` **(new)** | alias: `"select"`, `"enter_dir"`, `"fs_change"` | as above |
 | `trail.on_marks_change(fn)` | entries are marked or unmarked, however it happened | `{ count, added, removed }`, the last two as path arrays |
-| `trail.on_transfer(fn)` **planned** | a copy or move ends, the user's or a plugin's | the transfer result (§4.10) |
-| `trail.on_run(fn)` **planned** | a `!`, `:git` or labelled `trail.run` command ends | the run result (§4.11) |
+| `trail.on_transfer(fn)` | a copy or move ends, the user's or a plugin's | the transfer result (§4.10) |
+| `trail.on_run(fn)` | a `!`, `:git` or labelled `trail.run` command ends | the run result (§4.11) |
 | `trail.on_tab_change(fn)` **planned** | the active tab, or the number of tabs, changes | the `trail.tabs()` table |
 | `trail.on_terminal(fn)` **planned** | the panel opens, closes or changes focus; a shell starts or ends | the `trail.terminal()` table |
 | `trail.on_quit(fn)` **planned** | Trail is closing | `{ cancelled }` (§4.16) |
 
 Hooks run in load order (`[plugins] enabled` order), which is a promise.
 
-Each also has its name in `trail.on`: `"marks_change"`, and for the planned ones `"transfer"`,
-`"run"`, `"tab_change"`, `"terminal"` and `"quit"`.
+Each also has its name in `trail.on`: `"marks_change"`, `"transfer"`, `"run"`, and for the
+planned ones `"tab_change"`, `"terminal"` and `"quit"`.
 
 ### 4.2 Reads — inside a hook, action, or job callback
 
@@ -213,8 +214,8 @@ Each also has its name in `trail.on`: `"marks_change"`, and for the planned ones
 | `trail.mode()` | `"navigation"`, `"search"`, `"command"`, `"visual"` or `"tabs"` |
 | `trail.version()` | Trail's version — available everywhere, including at load time |
 | `trail.marks()`, `trail.targets()` | §4.9 |
-| `trail.transfers()` **planned** | §4.10 |
-| `trail.last_run()` **planned** | §4.11 |
+| `trail.transfers()` | §4.10 |
+| `trail.last_run()` | §4.11 |
 | `trail.bookmarks()`, `trail.resolve(path)`, `trail.history()` **planned** | §4.12 |
 | `trail.terminal()` **planned** | §4.13 |
 | `trail.jobs()` **planned** | §4.7 |
@@ -249,8 +250,7 @@ length describes its record, not its contents — the same rule as the details c
 | `trail.set_status(text)` **(new)** | a persistent segment in the status bar; `nil` clears it. Each plugin has its own, shown in load order |
 | `trail.rename(path, new_name)` | rename a named entry, which `:rename` cannot: it takes only the selection. Never overwrites. A mark on the entry follows it to the new name |
 
-**Planned:** `trail.command("!cargo test")` works too. "As if typed" ought to include `!`, and
-today it is parsed as a `:` command and refused.
+"As if typed" includes `!`: `trail.command("!cargo test")` runs a shell command.
 
 `trail.command("mv docs")` has a trap worth stating in the guide: typed or not, `:mv` and
 `:cp` act on the **marks** when there are any, and on the selection otherwise. A plugin that
@@ -416,10 +416,10 @@ things inside a renamed folder.
 Trail then returns to Navigation Mode without marking the range, as it does after `dd`.
 
 **The exit summary** warns about marks that were never used. Marks on a renamed entry count
-as used, and those passed to `trail.transfer` will. For anything else the plugin does with them, such as zipping,
+as used, and so do those passed to `trail.transfer`. For anything else the plugin does with them, such as zipping,
 `trail.marks_used(paths)` says so.
 
-### 4.10 Copies and moves **planned**
+### 4.10 Copies and moves
 
 ```lua
 trail.transfer{
@@ -444,11 +444,13 @@ overwrites**: a taken name is reported as skipped. To choose the new names, pass
 `on_done` answers one transfer; `trail.on_transfer` (§4.1) hears all of them, which is what a
 "tell me when a copy finishes" plugin wants. A plugin's failed transfer is not counted as a
 failed *command* in the exit summary, since the user typed none. `TransferJob` and
-`TransferReport` carry the `source`, rather than the label test `finish` uses for `paste`.
+`TransferReport` carry who asked as an `Origin`; a copy a plugin starts with `trail.command`
+is the plugin's too. A transfer that cannot start, because `to` is no directory, still ends in
+a result with every entry in `failed`, so `on_done` is always answered.
 
 There is no cancel, because Trail has none for its own transfers.
 
-### 4.11 Command results **planned**
+### 4.11 Command results
 
 `trail.run` takes three more options:
 
@@ -750,7 +752,7 @@ them from step 0 on.
 |---|---|---|
 | 0, **done** | §3.4 to §3.6, and the faults in §7 | changes behaviour, so it comes before a release; everything after needs the cause and the holding rule |
 | 1, **done** | Marks, `targets`, visual bindings, `@`, `rename` (§4.5, §4.9) | the most useful step: plugins that work on many files |
-| 2 | Transfers (§4.10), command results (§4.11) | the two one-off events share §3.7's queue |
+| 2, **done** | Transfers (§4.10), command results (§4.11) | the two one-off events share §3.7's queue |
 | 3 | Long jobs (§4.7) | splits the progress bar, which step 2 has just put in front of plugins |
 | 4 | Bookmarks and jumps, tabs, settings (§4.12, §4.14, §4.15) | small, and independent of each other |
 | 5 | Terminal panel (§4.13) | the most to test by hand |

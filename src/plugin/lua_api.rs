@@ -29,10 +29,11 @@ use thiserror::Error;
 
 use crate::app::mode::Mode;
 use crate::app::state::{AppState, Entry};
-use crate::plugin::api::{self, Binding, Callbacks, Hook, Queue, Registry};
+use crate::plugin::api::{self, Binding, Callbacks, Event, Queue, Registry};
 use crate::plugin::previewer::PreviewerRule;
 use crate::plugin::read;
 use crate::plugin::request::{Cause, JobResult, PluginRequest, QueuedRequest};
+use crate::plugin::results;
 
 /// How often, in Lua VM instructions, the budget is checked.
 ///
@@ -93,10 +94,7 @@ impl std::fmt::Debug for PluginEngine {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let mut s = f.debug_struct("PluginEngine");
         if let Some(r) = self.lua.app_data_ref::<Registry>() {
-            s.field("on_select", &r.on_select.len())
-                .field("on_enter_dir", &r.on_enter_dir.len())
-                .field("on_fs_change", &r.on_fs_change.len())
-                .field("on_marks_change", &r.on_marks_change.len())
+            s.field("hooks", &r.hooks.len())
                 .field("actions", &r.actions.len())
                 .field("bindings", &r.bindings.len())
                 .field("previewers", &r.previewers.len());
@@ -190,10 +188,7 @@ impl PluginEngine {
     /// Drops everything `plugin` registered.
     fn forget(&self, plugin: &str) {
         if let Some(mut r) = self.lua.app_data_mut::<Registry>() {
-            r.on_select.retain(|h| h.plugin != plugin);
-            r.on_enter_dir.retain(|h| h.plugin != plugin);
-            r.on_fs_change.retain(|h| h.plugin != plugin);
-            r.on_marks_change.retain(|h| h.plugin != plugin);
+            r.hooks.retain(|(_, h)| h.plugin != plugin);
             r.actions.retain(|a| a.hook.plugin != plugin);
             r.bindings.retain(|b| b.plugin != plugin);
             r.previewers.retain(|p| p.plugin != plugin);
@@ -226,38 +221,7 @@ impl PluginEngine {
         let lua = &self.lua;
         let trail: Table = lua.globals().get("trail")?;
         lua.scope(|scope| {
-            trail.set(
-                "selection",
-                scope.create_function(|lua, ()| read::selection(lua, state))?,
-            )?;
-            trail.set(
-                "entries",
-                scope.create_function(|lua, ()| read::entries(lua, state))?,
-            )?;
-            trail.set(
-                "cwd",
-                scope.create_function(|lua, ()| read::cwd(lua, state))?,
-            )?;
-            trail.set(
-                "config",
-                scope.create_function(|lua, key: String| read::config(lua, state, &key))?,
-            )?;
-            trail.set(
-                "tabs",
-                scope.create_function(|lua, ()| read::tabs(lua, state))?,
-            )?;
-            trail.set(
-                "mode",
-                scope.create_function(|_, ()| Ok(read::mode(state)))?,
-            )?;
-            trail.set(
-                "marks",
-                scope.create_function(|_, ()| Ok(read::marks(state)))?,
-            )?;
-            trail.set(
-                "targets",
-                scope.create_function(|lua, ()| read::targets(lua, state))?,
-            )?;
+            read::install(&trail, scope, state)?;
 
             self.deadline.set(Some(Instant::now() + self.budget));
             let result = func.call::<_, MultiValue>(args);
@@ -267,37 +231,70 @@ impl PluginEngine {
         })
     }
 
-    /// Collects the functions of a hook list, releasing the registry borrow
-    /// before any of them runs — a hook may register another, which needs it.
-    fn hooks(&self, pick: impl Fn(&Registry) -> &Vec<Hook>) -> Vec<(String, Function<'_>)> {
-        let Some(r) = self.lua.app_data_ref::<Registry>() else {
-            return Vec::new();
-        };
-        pick(&r)
-            .iter()
-            .filter_map(|h| {
-                self.lua
-                    .registry_value::<Function>(&h.key)
-                    .ok()
-                    .map(|f| (h.plugin.clone(), f))
-            })
-            .collect()
+    /// Whether any plugin listens to `event`.
+    pub(crate) fn listens(&self, event: Event) -> bool {
+        self.lua
+            .app_data_ref::<Registry>()
+            .is_some_and(|r| r.hooks.iter().any(|(on, _)| *on == event))
     }
 
-    fn fire<'lua>(
+    /// Calls every hook for `event`, in load order, with the arguments `args`
+    /// builds. Errors are queued for the status bar, never propagated.
+    ///
+    /// The functions are collected first, releasing the registry borrow before
+    /// any of them runs: a hook may register another, which needs it.
+    pub(crate) fn fire_event<'lua>(
         &'lua self,
         state: &AppState,
-        event: &str,
-        hooks: Vec<(String, Function<'lua>)>,
+        event: Event,
         args: impl Fn(&'lua Lua) -> mlua::Result<MultiValue<'lua>>,
     ) {
+        let hooks: Vec<(String, Function<'lua>)> = {
+            let Some(r) = self.lua.app_data_ref::<Registry>() else {
+                return;
+            };
+            r.hooks
+                .iter()
+                .filter(|(on, _)| *on == event)
+                .filter_map(|(_, h)| {
+                    let f = self.lua.registry_value::<Function>(&h.key).ok()?;
+                    Some((h.plugin.clone(), f))
+                })
+                .collect()
+        };
         for (plugin, func) in hooks {
             let result =
                 args(&self.lua).and_then(|a| self.invoke(state, &plugin, Cause::Event, func, a));
             if let Err(e) = result {
-                self.report(&plugin, event, &e);
+                self.report(&plugin, &format!("on_{}", event.name()), &e);
             }
         }
+    }
+
+    /// Calls the callback `id` with the arguments `args` builds, if it is still
+    /// waiting. It is called once; `what` names it in an error.
+    pub(crate) fn fire_callback<'lua>(
+        &'lua self,
+        state: &AppState,
+        id: u64,
+        what: &str,
+        args: impl FnOnce(&'lua Lua) -> mlua::Result<MultiValue<'lua>>,
+    ) {
+        let hook = self
+            .lua
+            .app_data_mut::<Callbacks>()
+            .and_then(|mut callbacks| callbacks.waiting.remove(&id));
+        let Some(hook) = hook else {
+            return;
+        };
+        let call = self
+            .lua
+            .registry_value::<Function>(&hook.key)
+            .and_then(|f| self.invoke(state, &hook.plugin, Cause::Callback, f, args(&self.lua)?));
+        if let Err(e) = call {
+            self.report(&hook.plugin, what, &e);
+        }
+        let _ = self.lua.remove_registry_value(hook.key);
     }
 
     /// Queues an error for the status bar, attributed to `plugin`.
@@ -322,54 +319,32 @@ impl PluginEngine {
     /// Fires every `on_select` hook for `entry`.
     ///
     /// Hooks receive the path string, as they always have, and the entry
-    /// table as a second argument. Errors are queued, never propagated.
+    /// table as a second argument.
     pub fn fire_on_select(&self, state: &AppState, entry: &Entry) {
-        let hooks = self.hooks(|r| &r.on_select);
-        if hooks.is_empty() {
-            return;
-        }
-        let path = crate::pathfmt::display(&entry.path);
-        self.fire(state, "on_select", hooks, |lua| {
-            (path.as_str(), read::entry_table(lua, state, entry)?).into_lua_multi(lua)
+        self.fire_event(state, Event::Select, |lua| {
+            let path = crate::pathfmt::display(&entry.path);
+            (path, read::entry_table(lua, state, entry)?).into_lua_multi(lua)
         });
     }
 
     /// Fires every `on_enter_dir` hook for `dir`, with the `trail.cwd()` table
     /// as the second argument.
     pub fn fire_on_enter_dir(&self, state: &AppState, dir: &Path) {
-        let hooks = self.hooks(|r| &r.on_enter_dir);
-        if hooks.is_empty() {
-            return;
-        }
-        let path = crate::pathfmt::display(dir);
-        self.fire(state, "on_enter_dir", hooks, |lua| {
-            (path.as_str(), read::cwd(lua, state)?).into_lua_multi(lua)
+        self.fire_event(state, Event::EnterDir, |lua| {
+            (crate::pathfmt::display(dir), read::cwd(lua, state)?).into_lua_multi(lua)
         });
     }
 
     /// Fires every `on_fs_change` hook for `dir`.
     pub fn fire_on_fs_change(&self, state: &AppState, dir: &Path) {
-        let hooks = self.hooks(|r| &r.on_fs_change);
-        if hooks.is_empty() {
-            return;
-        }
-        let path = crate::pathfmt::display(dir);
-        self.fire(state, "on_fs_change", hooks, |lua| {
-            path.as_str().into_lua_multi(lua)
+        self.fire_event(state, Event::FsChange, |lua| {
+            crate::pathfmt::display(dir).into_lua_multi(lua)
         });
-    }
-
-    /// Whether any plugin listens to `on_marks_change`.
-    pub(crate) fn has_marks_hooks(&self) -> bool {
-        self.lua
-            .app_data_ref::<Registry>()
-            .is_some_and(|r| !r.on_marks_change.is_empty())
     }
 
     /// Fires every `on_marks_change` hook with what was marked and unmarked.
     pub fn fire_on_marks_change(&self, state: &AppState, added: &[PathBuf], removed: &[PathBuf]) {
-        let hooks = self.hooks(|r| &r.on_marks_change);
-        self.fire(state, "on_marks_change", hooks, |lua| {
+        self.fire_event(state, Event::MarksChange, |lua| {
             let change = lua.create_table()?;
             change.set("count", state.marks.len())?;
             change.set("added", read::display_all(added))?;
@@ -414,31 +389,9 @@ impl PluginEngine {
 
     /// Calls the `on_exit` callback of job `id` with its result, if it had one.
     pub fn fire_job(&self, state: &AppState, id: u64, result: &JobResult) {
-        let hook = self
-            .lua
-            .app_data_mut::<Callbacks>()
-            .and_then(|mut jobs| jobs.by_job.remove(&id));
-        let Some(hook) = hook else {
-            return;
-        };
-        let call = self
-            .lua
-            .registry_value::<Function>(&hook.key)
-            .and_then(|f| {
-                let t = self.lua.create_table()?;
-                t.set("ok", result.ok)?;
-                t.set("code", result.code)?;
-                t.set("stdout", result.stdout.as_str())?;
-                t.set("stderr", result.stderr.as_str())?;
-                t.set("truncated", result.truncated)?;
-                t.set("id", id)?;
-                let args = t.into_lua_multi(&self.lua)?;
-                self.invoke(state, &hook.plugin, Cause::Callback, f, args)
-            });
-        if let Err(e) = call {
-            self.report(&hook.plugin, "job callback", &e);
-        }
-        let _ = self.lua.remove_registry_value(hook.key);
+        self.fire_callback(state, id, "job callback", |lua| {
+            results::job(lua, id, result)?.into_lua_multi(lua)
+        });
     }
 
     // ── What the host reads back ────────────────────────────────────────────

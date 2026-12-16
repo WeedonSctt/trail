@@ -15,6 +15,9 @@ use std::path::{Path, PathBuf};
 use crate::app::mode::Mode;
 use crate::app::state::{AppState, StateError};
 use crate::input::command_parser::ParsedCommand;
+use crate::plugin::announce;
+use crate::plugin::request::Origin;
+use crate::plugin::results::FinishedRun;
 use transfer::{TransferItem, TransferKind};
 
 /// Every user-initiated state change is represented as one of these variants.
@@ -174,6 +177,8 @@ pub enum Action {
         /// The file handed to the editor or the OS handler, for the exit
         /// summary's count of files opened and edited. `None` for commands.
         opens: Option<crate::summary::Opens>,
+        /// Who asked for it, which decides who hears how it went.
+        origin: Origin,
     },
 
     // ── Quit ─────────────────────────────────────────────────────────────
@@ -236,10 +241,18 @@ pub enum Repeatable {
 /// Whatever `[general] shell_pause` says: the result block is out of sight as
 /// soon as the alternate screen returns, and under `never` this is the only
 /// report there is. The editor and the OS file handler report only a failure.
-pub fn report_run(state: &mut AppState, report: &run_report::RunReport) {
-    // A labelled run is a `!` or `:git` command, already counted when it was
-    // dispatched; only now is it known whether it failed.
-    if report.label.is_some() && !report.succeeded() {
+///
+/// `origin` asked for it, and it ran in `cwd`: plugins that want to know how a
+/// command went are told both.
+pub fn report_run(
+    state: &mut AppState,
+    report: &run_report::RunReport,
+    cwd: PathBuf,
+    origin: Origin,
+) {
+    // A labelled run of the user's is a `!` or `:git` command, already counted
+    // when it was dispatched; only now is it known whether it failed.
+    if report.label.is_some() && !report.succeeded() && origin == Origin::User {
         state.stats.failed_commands += 1;
     }
     if let Some(line) = report.status_line() {
@@ -249,6 +262,14 @@ pub fn report_run(state: &mut AppState, report: &run_report::RunReport) {
             state.set_error(line);
         }
     }
+    announce::note_run(
+        state,
+        FinishedRun {
+            report: report.clone(),
+            cwd,
+            origin,
+        },
+    );
 }
 
 /// Applies `action` to `state`, returning an error if a filesystem operation
@@ -297,6 +318,7 @@ pub fn apply(action: Action, state: &mut AppState) -> Result<(), StateError> {
                             pause: shell_exec::ShellPause::Never,
                             label: None,
                             opens: Some(crate::summary::Opens::Editor(entry.path.clone())),
+                            origin: announce::acting(state),
                         });
                         state.dirty = true;
                     }
@@ -457,6 +479,7 @@ pub fn apply(action: Action, state: &mut AppState) -> Result<(), StateError> {
                             pause: shell_exec::ShellPause::Never,
                             label: None,
                             opens: Some(crate::summary::Opens::Editor(entry.path.clone())),
+                            origin: announce::acting(state),
                         });
                         state.dirty = true;
                     }
@@ -779,6 +802,7 @@ pub fn apply(action: Action, state: &mut AppState) -> Result<(), StateError> {
                     pause: shell_exec::ShellPause::Never,
                     label: None,
                     opens: Some(crate::summary::Opens::OsHandler(entry.path.clone())),
+                    origin: announce::acting(state),
                 });
                 state.dirty = true;
             }
@@ -918,22 +942,9 @@ fn run_command_line(state: &mut AppState, line: &str) -> Result<(), StateError> 
 /// `@docs`, which is reached as `.\@docs` instead. Returns `None` after
 /// reporting.
 fn expand_destination(state: &mut AppState, kind: TransferKind, dest: &str) -> Option<PathBuf> {
-    let Some(after_at) = dest.strip_prefix('@') else {
-        return Some(PathBuf::from(dest));
-    };
-    let (name, route) = match after_at.find(std::path::is_separator) {
-        Some(split) => (&after_at[..split], &after_at[split + 1..]),
-        None => (after_at, ""),
-    };
-    let base = state
-        .bookmark_store
-        .as_ref()
-        .and_then(|store| store.get(name))
-        .map(Path::to_path_buf);
-    match base {
-        Some(base) if route.is_empty() => Some(base),
-        Some(base) => Some(base.join(route)),
-        None => {
+    match state.expand_bookmark(dest) {
+        Ok(path) => Some(path),
+        Err(name) => {
             state.set_error(format!(
                 "{}: no bookmark named '{name}' — :bookmark {name} makes one",
                 transfer_verb(kind)
@@ -1011,7 +1022,8 @@ fn paste_marks(state: &mut AppState, kind: TransferKind) {
             dest: cwd.join(source.file_name().unwrap_or_default()),
         })
         .collect();
-    transfer::start(state, kind, "paste", items);
+    let origin = announce::acting(state);
+    transfer::start(state, kind, "paste", origin, items);
 }
 
 /// Deletes `paths` — the marks, or a visual range — after the single
@@ -1100,10 +1112,12 @@ fn transfer_selection(state: &mut AppState, kind: TransferKind, dest: &str) {
         return;
     };
     let target = fs_ops::resolve_target(&entry.path, &dest, &state.cwd);
+    let origin = announce::acting(state);
     transfer::start(
         state,
         kind,
         transfer_verb(kind),
+        origin,
         vec![TransferItem {
             source: entry.path,
             dest: target,
@@ -1135,7 +1149,8 @@ fn transfer_marks(state: &mut AppState, kind: TransferKind, dest: &Path) {
             source,
         })
         .collect();
-    transfer::start(state, kind, verb, items);
+    let origin = announce::acting(state);
+    transfer::start(state, kind, verb, origin, items);
 }
 
 /// Starts a `:cp`/`:mv` of every entry in `cwd` matching `pattern`.
@@ -1181,7 +1196,8 @@ fn transfer_matches(state: &mut AppState, kind: TransferKind, pattern: &str, des
             source,
         })
         .collect();
-    transfer::start(state, kind, verb, items);
+    let origin = announce::acting(state);
+    transfer::start(state, kind, verb, origin, items);
 }
 
 /// Where `dd` sends an entry, from `[general] delete_mode`.
@@ -1402,6 +1418,7 @@ fn execute_parsed_command(cmd: ParsedCommand, state: &mut AppState) -> Result<()
                 pause: configured_pause(state),
                 label: Some(format!(":git {subcmd}")),
                 opens: None,
+                origin: announce::acting(state),
             });
             state.dirty = true;
         }
@@ -1442,6 +1459,7 @@ fn execute_parsed_command(cmd: ParsedCommand, state: &mut AppState) -> Result<()
                     pause: configured_pause(state),
                     label: Some(format!("!{cmd_str}")),
                     opens: None,
+                    origin: announce::acting(state),
                 });
                 state.dirty = true;
             }

@@ -44,8 +44,8 @@ use ratatui::backend::CrosstermBackend;
 use ratatui::Terminal;
 use tokio::sync::mpsc;
 
-use crate::actions::shell_exec;
 use crate::actions::Action;
+use crate::actions::{run_report, shell_exec};
 use crate::app::state::AppState;
 use crate::cli::Cli;
 use crate::input::InputCtx;
@@ -895,6 +895,7 @@ fn run_external(
         pause,
         label,
         opens,
+        origin,
     } = command
     {
         let argv_refs: Vec<&str> = argv.iter().map(|s| s.as_str()).collect();
@@ -908,17 +909,19 @@ fn run_external(
             std::fs::metadata(path).and_then(|m| m.modified()).ok()
         };
         let before = modified();
-        match shell_exec::run_external(&argv_refs, &cwd, pause, label.as_deref()) {
-            Ok(report) => {
-                if let Some(opens) = &opens {
-                    state
-                        .stats
-                        .record_open(opens, &report.result, before, modified());
-                }
-                actions::report_run(state, &report);
-            }
-            Err(e) => state.set_error(format!("exec: {e}")),
+        let report = shell_exec::run_external(&argv_refs, &cwd, pause, label.as_deref())
+            .unwrap_or_else(|e| run_report::RunReport {
+                label,
+                program: argv.first().cloned().unwrap_or_default(),
+                result: run_report::RunResult::CouldNotRun(e.to_string()),
+                elapsed: Duration::ZERO,
+            });
+        if let Some(opens) = &opens {
+            state
+                .stats
+                .record_open(opens, &report.result, before, modified());
         }
+        actions::report_run(state, &report, cwd, origin);
         // Force a full redraw: the child process may have overwritten the screen.
         // terminal.clear() resets ratatui's internal buffer so the next render
         // redraws every cell from scratch, preventing ghost characters.

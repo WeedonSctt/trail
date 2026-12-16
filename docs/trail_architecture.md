@@ -213,7 +213,7 @@ Key properties:
 | Spec item | Mechanism |
 |---|---|
 | Custom preview providers (archive, PDF, etc.) | New `PreviewProvider` trait implementation, registered at startup — built-in, or a plugin's declarative `trail.register_previewer`, which Rust runs as a command on the worker pool |
-| Plugin system, user-defined commands | Lua (`mlua`) scripting API: events (`on_select`, `on_enter_dir`, `on_fs_change`), reads over `&AppState`, queued writes, key bindings, background jobs and previewers — see `docs/plugin_guide.md`. WASM stays deferred |
+| Plugin system, user-defined commands | Lua (`mlua`) scripting API: events (`on_select`, `on_enter_dir`, `on_transfer`, `on_run`, …), reads over `&AppState`, queued writes, key bindings, background jobs and previewers — see `docs/plugin_guide.md`. WASM stays deferred |
 | Configurable themes, custom key bindings | TOML config loaded once at startup, resolved by the mode/input handler |
 | Bookmarks, recent directories, tabs, split navigation | Additional fields on the existing state manager — no architectural change required |
 

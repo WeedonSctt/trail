@@ -25,9 +25,15 @@ use crate::actions::{self, shell_exec, Action};
 use crate::app::mode::Mode;
 use crate::app::state::AppState;
 use crate::input::command_parser::{self, ParsedCommand};
+use crate::plugin::announce::{self, Announced};
 use crate::plugin::files::{self, Relist};
 use crate::plugin::jobs::{JobSpec, Jobs};
-use crate::plugin::request::{Cause, CommandSpec, PluginRequest, QueuedRequest};
+use crate::plugin::places::{is_relative, locate};
+use crate::plugin::request::{
+    Cause, CommandSpec, Origin, PluginRequest, QueuedRequest, TransferPlan,
+};
+use crate::plugin::results::FinishedRun;
+use crate::plugin::transfers;
 use crate::terminal::TermCommand;
 use crate::workers::WorkerMsg;
 
@@ -58,13 +64,12 @@ pub struct HostState {
     /// Unlike a notice, one stays until its plugin clears it: it is for
     /// standing information, not for reporting that something happened.
     statuses: Vec<(String, String)>,
-    /// The directory plugins were last told they entered. `None` until the
-    /// first settle, which is what makes the start directory count as entered.
-    announced_dir: Option<PathBuf>,
-    /// The entry plugins were last told was selected.
-    announced_entry: Option<PathBuf>,
-    /// The marks plugins were last told about.
-    announced_marks: Vec<PathBuf>,
+    /// What plugins have been told, and what they have yet to be.
+    pub(crate) announced: Announced,
+    /// The newest command of the user's, or shown as one, to have ended.
+    pub(crate) last_run: Option<FinishedRun>,
+    /// The plugin whose request is being applied.
+    pub(crate) acting: Option<String>,
     /// What renames have left to do to the listing.
     pub(crate) relist: Relist,
     /// Requests waiting until the user has finished what they are doing.
@@ -102,7 +107,8 @@ pub fn settle(
 ) {
     let mut waited = release(state);
     for _ in 0..MAX_ROUNDS {
-        announce(state);
+        announce::deliver(state);
+        announce::changes(state);
         let mut requests = std::mem::take(&mut waited);
         requests.extend(take(state));
         if requests.is_empty() {
@@ -128,7 +134,9 @@ pub fn settle(
             refresh(state);
         }
     }
-    announce(state);
+    // Not `deliver`: what plugins asked for in answer would be dropped below,
+    // so anything that has just ended waits for the next event.
+    announce::changes(state);
     let dropped = take(state);
     if !dropped.is_empty() {
         state.set_error(format!(
@@ -136,60 +144,6 @@ pub fn settle(
              ({} dropped) — two hooks are probably answering each other",
             dropped.len()
         ));
-    }
-}
-
-/// Fires `on_enter_dir`, `on_select` and `on_marks_change` for whatever changed
-/// since plugins were last told.
-///
-/// Comparing here, rather than firing from each thing that can change them,
-/// covers every way of moving — `l`, `h`, `u`, `:jump`, a tab switch, a search,
-/// a plugin's own `navigate` — and stays quiet when a file merely changed on
-/// disk.
-fn announce(state: &mut AppState) {
-    if state.plugin_engine.is_none() {
-        return;
-    }
-    if state.plugins.announced_dir.as_ref() != Some(&state.cwd) {
-        state.plugins.announced_dir = Some(state.cwd.clone());
-        if let Some(engine) = &state.plugin_engine {
-            engine.fire_on_enter_dir(state, &state.cwd);
-        }
-    }
-    let entry = state.selected_entry().cloned();
-    let path = entry.as_ref().map(|e| e.path.clone());
-    if state.plugins.announced_entry != path {
-        state.plugins.announced_entry = path;
-        if let (Some(engine), Some(entry)) = (&state.plugin_engine, &entry) {
-            engine.fire_on_select(state, entry);
-        }
-    }
-    announce_marks(state);
-}
-
-/// Fires `on_marks_change` if entries were marked or unmarked.
-fn announce_marks(state: &mut AppState) {
-    let listening = state
-        .plugin_engine
-        .as_ref()
-        .is_some_and(|e| e.has_marks_hooks());
-    if !listening || state.marks.paths().eq(&state.plugins.announced_marks) {
-        return;
-    }
-    let now: Vec<PathBuf> = state.marks.paths().cloned().collect();
-    let before = std::mem::replace(&mut state.plugins.announced_marks, now);
-    // Both lists are in path order, as the mark set is.
-    let without = |these: &[PathBuf], those: &[PathBuf]| -> Vec<PathBuf> {
-        these
-            .iter()
-            .filter(|p| those.binary_search(p).is_err())
-            .cloned()
-            .collect()
-    };
-    let now = &state.plugins.announced_marks;
-    let (added, removed) = (without(now, &before), without(&before, now));
-    if let Some(engine) = &state.plugin_engine {
-        engine.fire_on_marks_change(state, &added, &removed);
     }
 }
 
@@ -226,13 +180,20 @@ fn must_wait(request: &PluginRequest) -> bool {
 /// Whether a request means "here": it depends on the directory or the
 /// selection the plugin saw, so it is wrong once either has changed.
 fn means_here(request: &PluginRequest) -> bool {
-    let relative = |p: &str| !Path::new(p).is_absolute();
     match request {
         PluginRequest::Navigate(path) | PluginRequest::OpenTab(Some(path)) => !path.is_absolute(),
         PluginRequest::Mark(paths) | PluginRequest::Unmark(paths) => {
-            paths.iter().any(|p| relative(p))
+            paths.iter().any(|p| is_relative(p))
         }
-        PluginRequest::Rename { path, .. } => relative(path),
+        PluginRequest::Rename { path, .. } => is_relative(path),
+        PluginRequest::Transfer { plan, .. } => match plan {
+            TransferPlan::Into { from, to } => {
+                is_relative(to) || from.iter().any(|p| is_relative(p))
+            }
+            TransferPlan::Items(items) => items
+                .iter()
+                .any(|(from, to)| is_relative(from) || is_relative(to)),
+        },
         other => matches!(
             other,
             PluginRequest::Select(_)
@@ -332,7 +293,9 @@ fn apply(queued: QueuedRequest, state: &mut AppState, worker_tx: &mpsc::Sender<W
     if let Some(engine) = &state.plugin_engine {
         engine.set_applying(Some(queued.cause));
     }
+    state.plugins.acting = Some(queued.plugin.clone());
     apply_request(queued, state, worker_tx);
+    state.plugins.acting = None;
     if let Some(engine) = &state.plugin_engine {
         engine.set_applying(None);
     }
@@ -425,11 +388,28 @@ fn apply_request(queued: QueuedRequest, state: &mut AppState, worker_tx: &mpsc::
             files::rename(state, plugin, &path, &new_name);
         }
         PluginRequest::SetConfig { key, value } => set_config(state, plugin, &key, &value),
-        PluginRequest::Command(line) => match command_parser::parse(&line, false) {
-            Ok(command) => run_command(state, plugin, cause, command),
-            Err(e) => state.set_error(format!("plugin {plugin}: command `{line}`: {e}")),
-        },
-        PluginRequest::Run { cmd, pause } => {
+        PluginRequest::Command(line) => {
+            let (text, is_shell) = match line.strip_prefix('!') {
+                Some(rest) => (rest, true),
+                None => (line.as_str(), false),
+            };
+            match command_parser::parse(text, is_shell) {
+                Ok(command) => run_command(state, plugin, cause, command),
+                Err(e) => state.set_error(format!("plugin {plugin}: command `{line}`: {e}")),
+            }
+        }
+        PluginRequest::Transfer {
+            kind,
+            plan,
+            on_done,
+        } => transfers::start(state, plugin, kind, plan, on_done),
+        PluginRequest::Run {
+            cmd,
+            pause,
+            label,
+            cwd,
+            on_exit,
+        } => {
             let argv = argv_for(&cmd, &state.config.general.shell);
             if argv.is_empty() {
                 state.set_error(format!("plugin {plugin}: run: empty command"));
@@ -439,14 +419,26 @@ fn apply_request(queued: QueuedRequest, state: &mut AppState, worker_tx: &mpsc::
                 .as_deref()
                 .and_then(shell_exec::ShellPause::parse)
                 .unwrap_or_else(|| actions::configured_pause(state));
+            let cwd = match cwd.map(|dir| locate(state, &dir)).transpose() {
+                Ok(dir) => dir.unwrap_or_else(|| state.cwd.clone()),
+                Err(e) => {
+                    state.set_error(format!("plugin {plugin}: run: {e}"));
+                    return;
+                }
+            };
             state.pending_external = Some(Action::RunExternal {
                 argv,
-                cwd: state.cwd.clone(),
+                cwd,
                 pause,
-                // Like an editor open: reported only if it fails, so a plugin
-                // that opens things does not leave a result block each time.
-                label: None,
+                // Without a label, like an editor open: reported only if it
+                // fails, so a plugin that opens things does not leave a
+                // result block each time.
+                label,
                 opens: None,
+                origin: Origin::Plugin {
+                    name: plugin.to_owned(),
+                    callback: on_exit,
+                },
             });
             state.dirty = true;
         }

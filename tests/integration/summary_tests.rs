@@ -12,9 +12,15 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use trail::actions::run_report::{RunReport, RunResult};
 use trail::actions::transfer::TransferKind;
-use trail::actions::{apply, report_run, Action};
+use trail::actions::{apply, Action};
 use trail::app::state::AppState;
 use trail::summary::{summary, ExitSummary, SessionReport};
+
+/// Reports a command the user ran in the current directory.
+fn report_run(state: &mut AppState, report: &RunReport) {
+    let cwd = state.cwd.clone();
+    trail::actions::report_run(state, report, cwd, trail::plugin::request::Origin::User);
+}
 
 /// Types `line` into Command Mode and presses Enter, as a user would.
 fn type_command(state: &mut AppState, line: &str) {

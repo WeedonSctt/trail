@@ -1403,6 +1403,33 @@ impl AppState {
         Ok(())
     }
 
+    /// `path` with a leading `@name` replaced by that bookmark's directory:
+    /// `@docs` is the directory itself, `@docs/next` a path under it. Any other
+    /// path is returned as it is.
+    ///
+    /// # Errors
+    ///
+    /// Returns the name when there is no such bookmark.
+    pub fn expand_bookmark(&self, path: &str) -> Result<PathBuf, String> {
+        let Some(after_at) = path.strip_prefix('@') else {
+            return Ok(PathBuf::from(path));
+        };
+        let (name, route) = match after_at.find(std::path::is_separator) {
+            Some(split) => (&after_at[..split], &after_at[split + 1..]),
+            None => (after_at, ""),
+        };
+        let base = self
+            .bookmark_store
+            .as_ref()
+            .and_then(|store| store.get(name))
+            .ok_or_else(|| name.to_owned())?;
+        Ok(if route.is_empty() {
+            base.to_owned()
+        } else {
+            base.join(route)
+        })
+    }
+
     /// Navigates to the bookmark named `name`.
     ///
     /// Returns `Ok(true)` if the bookmark existed and navigation succeeded,

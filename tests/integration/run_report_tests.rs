@@ -8,9 +8,15 @@ use ratatui::backend::TestBackend;
 use ratatui::Terminal;
 
 use trail::actions::run_report::{RunReport, RunResult};
-use trail::actions::{apply, report_run, Action};
+use trail::actions::{apply, Action};
 use trail::app::state::{AppState, NoticeLevel};
 use trail::input::command_parser::ParsedCommand;
+
+/// Reports a command the user ran in the current directory.
+fn report_run(state: &mut AppState, report: &RunReport) {
+    let cwd = state.cwd.clone();
+    trail::actions::report_run(state, report, cwd, trail::plugin::request::Origin::User);
+}
 
 fn state() -> (tempfile::TempDir, AppState) {
     let dir = tempfile::tempdir().unwrap();

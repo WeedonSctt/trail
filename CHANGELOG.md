@@ -59,8 +59,13 @@ the commits said rather than what the users saw.
   any entry.
 - A plugin's key can work in visual mode (`modes`), and `@` can repeat its action
   (`repeatable`).
-- Seven example plugins in `examples/plugins/`. `zip_targets` archives the marked files with
-  `gz`, and `number_files` numbers them with `gn`.
+- Plugins can copy and move files with `trail.transfer`, in the background with the progress
+  bar and never over an existing file, and hear how every copy ended (`trail.on_transfer`).
+- Plugins can hear how a terminal command ended: `on_exit` for their own `trail.run`,
+  `trail.on_run` for the user's `!` and `:git` commands.
+- Example plugins in `examples/plugins/`. Among them, `zip_targets` archives the marked files
+  with `gz`, `number_files` numbers them with `gn`, `backup` copies them to a bookmarked
+  directory with `gb`, and `test_status` keeps the last test result in the status bar.
 
 ### Changed
 

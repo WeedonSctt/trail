@@ -26,6 +26,40 @@ pub(crate) struct Hook {
     pub key: RegistryKey,
 }
 
+/// Something a plugin can listen to with `trail.on_<name>`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Event {
+    Select,
+    EnterDir,
+    FsChange,
+    MarksChange,
+    Transfer,
+    Run,
+}
+
+impl Event {
+    pub const ALL: &'static [Event] = &[
+        Event::Select,
+        Event::EnterDir,
+        Event::FsChange,
+        Event::MarksChange,
+        Event::Transfer,
+        Event::Run,
+    ];
+
+    /// The name `trail.on` takes, and `trail.on_<name>` carries.
+    pub fn name(self) -> &'static str {
+        match self {
+            Event::Select => "select",
+            Event::EnterDir => "enter_dir",
+            Event::FsChange => "fs_change",
+            Event::MarksChange => "marks_change",
+            Event::Transfer => "transfer",
+            Event::Run => "run",
+        }
+    }
+}
+
 /// A key or sequence a plugin bound to one of its actions.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Binding {
@@ -75,10 +109,7 @@ pub(crate) struct Registry {
     pub cause: Cause,
     /// The plugins that loaded, in load order.
     pub loaded: Vec<String>,
-    pub on_select: Vec<Hook>,
-    pub on_enter_dir: Vec<Hook>,
-    pub on_fs_change: Vec<Hook>,
-    pub on_marks_change: Vec<Hook>,
+    pub hooks: Vec<(Event, Hook)>,
     pub actions: Vec<RegisteredAction>,
     pub bindings: Vec<Binding>,
     pub previewers: Vec<PreviewerRule>,
@@ -88,11 +119,12 @@ pub(crate) struct Registry {
 #[derive(Default)]
 pub(crate) struct Queue(pub Vec<QueuedRequest>);
 
-/// `on_exit` callbacks of jobs still running, by job id.
+/// Functions waiting for something their plugin started to end. Each is called
+/// once. A job's id is the id of its callback.
 #[derive(Default)]
 pub(crate) struct Callbacks {
-    pub next_id: u64,
-    pub by_job: HashMap<u64, Hook>,
+    next_id: u64,
+    pub waiting: HashMap<u64, Hook>,
 }
 
 /// The message a read function raises when called outside a hook.
@@ -110,6 +142,8 @@ pub(crate) const READ_FUNCTIONS: &[&str] = &[
     "mode",
     "marks",
     "targets",
+    "transfers",
+    "last_run",
 ];
 
 /// Builds the `trail` global and the app data the engine relies on.
@@ -121,6 +155,7 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
     let trail = lua.create_table()?;
     install_registration(lua, &trail)?;
     install_writes(lua, &trail)?;
+    crate::plugin::transfers::install(lua, &trail)?;
     install_utilities(lua, &trail)?;
     install_read_stubs(lua, &trail)?;
     lua.globals().set("trail", trail)?;
@@ -175,56 +210,59 @@ pub(crate) fn hook(lua: &Lua, f: Function) -> mlua::Result<Hook> {
     })
 }
 
+/// A new id, for a job or a callback.
+pub(crate) fn next_id(lua: &Lua) -> mlua::Result<u64> {
+    let mut callbacks = callbacks_mut(lua)?;
+    callbacks.next_id += 1;
+    Ok(callbacks.next_id)
+}
+
+/// Keeps `f` as the callback `id`.
+pub(crate) fn keep_callback(lua: &Lua, id: u64, f: Function) -> mlua::Result<()> {
+    let hook = hook(lua, f)?;
+    callbacks_mut(lua)?.waiting.insert(id, hook);
+    Ok(())
+}
+
+/// Keeps `f` until what it waits for has ended, and returns its id.
+pub(crate) fn callback(lua: &Lua, f: Function) -> mlua::Result<u64> {
+    let id = next_id(lua)?;
+    keep_callback(lua, id, f)?;
+    Ok(id)
+}
+
+fn callbacks_mut(lua: &Lua) -> mlua::Result<mlua::AppDataRefMut<'_, Callbacks>> {
+    lua.app_data_mut::<Callbacks>()
+        .ok_or_else(|| mlua::Error::RuntimeError("callback table missing".to_owned()))
+}
+
+/// Registers `f` for `event`, after every hook already there.
+fn listen(lua: &Lua, event: Event, f: Function) -> mlua::Result<()> {
+    let hook = hook(lua, f)?;
+    registry_mut(lua)?.hooks.push((event, hook));
+    Ok(())
+}
+
 fn install_registration(lua: &Lua, trail: &Table) -> mlua::Result<()> {
-    trail.set(
-        "on_select",
-        lua.create_function(|lua, f: Function| {
-            let h = hook(lua, f)?;
-            registry_mut(lua)?.on_select.push(h);
-            Ok(())
-        })?,
-    )?;
-    trail.set(
-        "on_enter_dir",
-        lua.create_function(|lua, f: Function| {
-            let h = hook(lua, f)?;
-            registry_mut(lua)?.on_enter_dir.push(h);
-            Ok(())
-        })?,
-    )?;
-    trail.set(
-        "on_fs_change",
-        lua.create_function(|lua, f: Function| {
-            let h = hook(lua, f)?;
-            registry_mut(lua)?.on_fs_change.push(h);
-            Ok(())
-        })?,
-    )?;
-    trail.set(
-        "on_marks_change",
-        lua.create_function(|lua, f: Function| {
-            let h = hook(lua, f)?;
-            registry_mut(lua)?.on_marks_change.push(h);
-            Ok(())
-        })?,
-    )?;
+    for event in Event::ALL {
+        trail.set(
+            format!("on_{}", event.name()),
+            lua.create_function(move |lua, f: Function| listen(lua, *event, f))?,
+        )?;
+    }
     trail.set(
         "on",
-        lua.create_function(|lua, (event, f): (String, Function)| {
-            let h = hook(lua, f)?;
-            let mut registry = registry_mut(lua)?;
-            match event.as_str() {
-                "select" => registry.on_select.push(h),
-                "enter_dir" => registry.on_enter_dir.push(h),
-                "fs_change" => registry.on_fs_change.push(h),
-                "marks_change" => registry.on_marks_change.push(h),
-                other => {
-                    return Err(mlua::Error::RuntimeError(format!(
-                        "unknown event '{other}' — expected select, enter_dir, fs_change or marks_change"
+        lua.create_function(|lua, (name, f): (String, Function)| {
+            match Event::ALL.iter().find(|event| event.name() == name) {
+                Some(event) => listen(lua, *event, f),
+                None => {
+                    let known: Vec<&str> = Event::ALL.iter().map(|e| e.name()).collect();
+                    Err(mlua::Error::RuntimeError(format!(
+                        "unknown event '{name}' — expected one of {}",
+                        known.join(", ")
                     )))
                 }
             }
-            Ok(())
         })?,
     )?;
     trail.set(

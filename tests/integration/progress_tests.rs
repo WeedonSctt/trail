@@ -16,6 +16,7 @@ fn job(kind: TransferKind, items: Vec<TransferItem>) -> TransferJob {
         id: 1,
         kind,
         label: "cp".to_owned(),
+        origin: trail::plugin::request::Origin::User,
         items,
     }
 }

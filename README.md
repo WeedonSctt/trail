@@ -506,7 +506,7 @@ commands in the background with a callback; and register previewers. Every call 
 `[plugins] budget_ms`, and anything slow goes through `trail.spawn`, off the UI thread. Plugins
 are trusted code — Trail does not sandbox them.
 
-Five working examples are in [`examples/plugins/`](examples/plugins). Full API reference:
+Working examples are in [`examples/plugins/`](examples/plugins). Full API reference:
 **[docs/plugin_guide.md](docs/plugin_guide.md)**.
 
 ---

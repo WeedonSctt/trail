@@ -19,6 +19,7 @@ use tokio::sync::mpsc;
 use crate::actions::fs_ops::{self, CopyStep};
 use crate::actions::progress::{self, Progress, Throttle, Totals};
 use crate::app::state::AppState;
+use crate::plugin::request::Origin;
 use crate::workers::WorkerMsg;
 
 /// Whether a transfer leaves the source behind.
@@ -66,6 +67,8 @@ pub struct TransferJob {
     pub kind: TransferKind,
     /// The command that started it (`cp`, `mv`, `paste`), for the report.
     pub label: String,
+    /// Who asked for it.
+    pub origin: Origin,
     /// What to transfer, in order.
     pub items: Vec<TransferItem>,
 }
@@ -82,6 +85,8 @@ pub struct TransferReport {
     pub kind: TransferKind,
     /// The command that started it.
     pub label: String,
+    /// Who asked for it.
+    pub origin: Origin,
     /// Entries transferred, as `(source, dest)`.
     pub done: Vec<(PathBuf, PathBuf)>,
     /// Entries left alone because their destination name was taken.
@@ -162,6 +167,7 @@ pub fn run(job: &TransferJob, mut progress: impl FnMut(&Progress)) -> TransferRe
         id: job.id,
         kind: job.kind,
         label: job.label.clone(),
+        origin: job.origin.clone(),
         done: Vec::new(),
         skipped: Vec::new(),
         vanished: Vec::new(),
@@ -255,6 +261,8 @@ pub struct ActiveTransfer {
     pub id: u64,
     /// Copy or move.
     pub kind: TransferKind,
+    /// Who asked for it.
+    pub origin: Origin,
     /// How far it has got, as last reported.
     pub progress: Progress,
     /// The folder the first entry goes into, for the line that explains the
@@ -285,6 +293,13 @@ impl Transfers {
         &self.active
     }
 
+    /// Takes the next job id.
+    pub(crate) fn reserve_id(&mut self) -> u64 {
+        let id = self.next_id;
+        self.next_id += 1;
+        id
+    }
+
     /// Records a progress report for job `id`. Returns whether it was known.
     pub fn progress(&mut self, id: u64, progress: Progress) -> bool {
         match self.active.iter_mut().find(|t| t.id == id) {
@@ -297,21 +312,27 @@ impl Transfers {
     }
 }
 
-/// Starts copying or moving `items`, reporting under `label`.
+/// Starts copying or moving `items` for `origin`, reporting under `label`.
 ///
 /// Runs on the blocking pool when a worker channel is attached and a tokio
 /// runtime is current, and inline otherwise. Either way the outcome arrives
 /// through [`finish`].
-pub fn start(state: &mut AppState, kind: TransferKind, label: &str, items: Vec<TransferItem>) {
+pub fn start(
+    state: &mut AppState,
+    kind: TransferKind,
+    label: &str,
+    origin: Origin,
+    items: Vec<TransferItem>,
+) {
     if items.is_empty() {
         return;
     }
-    let id = state.transfers.next_id;
-    state.transfers.next_id += 1;
+    let id = state.transfers.reserve_id();
     let job = TransferJob {
         id,
         kind,
         label: label.to_owned(),
+        origin,
         items,
     };
 
@@ -334,6 +355,7 @@ pub fn start(state: &mut AppState, kind: TransferKind, label: &str, items: Vec<T
     state.transfers.active.push(ActiveTransfer {
         id,
         kind,
+        origin: job.origin.clone(),
         progress: Progress {
             counting: true,
             entries_total: job.items.len(),
@@ -386,8 +408,8 @@ pub fn finish(state: &mut AppState, report: TransferReport) {
         TransferKind::Move => state.stats.moved += report.done.len(),
     }
     // A `:cp` or `:mv` that failed failed as a command, only later. A paste is a
-    // key, not a command.
-    if report.has_failures() && report.label != "paste" {
+    // key, not a command, and neither is what a plugin asked for.
+    if report.has_failures() && report.label != "paste" && report.origin == Origin::User {
         state.stats.failed_commands += 1;
     }
 
@@ -401,6 +423,7 @@ pub fn finish(state: &mut AppState, report: TransferReport) {
     if let Err(e) = state.refresh() {
         tracing::warn!("refresh after transfer failed: {e}");
     }
+    crate::plugin::announce::note_transfer(state, &report);
     state.dirty = true;
 }
 
@@ -414,6 +437,7 @@ mod tests {
             id: 1,
             kind,
             label: "paste".to_owned(),
+            origin: Origin::User,
             items,
         }
     }
@@ -513,6 +537,7 @@ mod tests {
             &mut state,
             TransferKind::Copy,
             "cp",
+            Origin::User,
             vec![item(&a, &dir.path().join("b.txt"))],
         );
         assert_eq!(state.transfers.active().len(), 1, "running, not finished");
