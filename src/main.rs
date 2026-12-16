@@ -305,6 +305,8 @@ async fn run() -> Result<()> {
     // The screen is the shell's again, so printing is allowed. Not after an
     // error, which the summary would bury.
     if run_result.is_ok() || cancelled {
+        // Plugins can still add to the summary, and nothing else.
+        plugin::host::quit(&mut state, cancelled);
         print_exit_summary(&state, cancelled);
         // Plugins' background jobs end with Trail, except those that asked to
         // finish; those get a line each, or the wait would look like a hang.
@@ -679,7 +681,8 @@ fn update_title(
 ) {
     // validate() and `:set` both reject anything else, so this is the default.
     let mode = TitleMode::parse(&state.config.general.terminal_title).unwrap_or(TitleMode::Dir);
-    if let Err(e) = title.update(terminal.backend_mut(), mode, &state.cwd) {
+    let extra = state.plugins.title_suffix();
+    if let Err(e) = title.update(terminal.backend_mut(), mode, &state.cwd, &extra) {
         tracing::debug!("setting the terminal title failed: {e}");
     }
 }

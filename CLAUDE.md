@@ -96,12 +96,15 @@ src/
                    persist.rs (`:config write`)
   plugin/          mod.rs (loading), lua_api.rs (engine + budget), api.rs (the `trail`
                    table), writes.rs (what plugins ask for), read.rs, request.rs, host.rs
-                   (applies requests), files.rs (marks, renames), jobs.rs (`trail.spawn`),
-                   previewer.rs, bookmarks.rs
+                   (applies requests), announce.rs (events), results.rs (their tables),
+                   files.rs (marks, renames), transfers.rs, jobs.rs + capture.rs
+                   (`trail.spawn`), places.rs (bookmarks, jumps, tabs), options.rs (settings),
+                   panel.rs (terminal panel), previewer.rs, bookmarks.rs
 tests/integration/ main.rs (declares every suite), state_, preview_, progress_, command_parser_,
                    command_repeat_, render_snapshot_, summary_, tab_panel_, terminal_panel_,
                    marks_, run_report_, jump_back_, bookmark_dest_, config_write_,
-                   install_script_, plugin_api_, test_gg_sequence
+                   install_script_, plugin_api_, plugin_work_, plugin_session_,
+                   test_gg_sequence
 examples/plugins/  example Lua plugins; `tests/integration/plugin_api_tests.rs` loads every one
 pkg/               homebrew/ aur/ scoop/ packaging manifests
 shell/             trail.bash|zsh|fish|ps1 — cd-on-exit wrappers, shipped in every archive

@@ -69,6 +69,7 @@ trail.on_transfer(function(result) ... end)        -- a copy or move ended
 trail.on_run(function(result) ... end)             -- a terminal command ended
 trail.on_tab_change(function(tabs) ... end)        -- another tab, or another number of them
 trail.on_terminal(function(terminal) ... end)      -- the terminal panel opened, closed or changed
+trail.on_quit(function(quit) ... end)              -- Trail is closing
 trail.on("select", fn)                             -- the same, by name
 ```
 
@@ -92,6 +93,10 @@ trail.on("select", fn)                             -- the same, by name
 
 - `on_terminal` fires when the panel is shown, hidden, or gets or loses the keyboard, and when
   a shell starts or ends. `terminal` is the [`trail.terminal()`](#the-terminal-panel) table.
+
+- `on_quit` runs once the quit can no longer be stopped. `quit.cancelled` is true for `Ctrl-c`.
+  The reads work, `trail.set_summary`, `trail.save_options` and `trail.log` do too, and
+  everything else it asks for is ignored: there is no session left to change.
 
 An error in a hook is shown in the status bar as `plugin <name>: <event>: <error>`.
 
@@ -243,6 +248,8 @@ made them. Reading after writing in the same call sees the old state.
 | `trail.run(cmd, { … })` | leave the screen and run a command in the terminal, as `!` does; see below |
 | `trail.notify(text)`, `trail.error(text)` | a message in the status bar |
 | `trail.set_status(text)` | your plugin's lasting segment in the middle of the status bar; `nil` clears it |
+| `trail.set_title(text)` | adds to the terminal's title: `trail src · 2 uploads`. `nil` removes it. Not shown when `[general] terminal_title` is `"off"` |
+| `trail.set_summary(text, { warning = true })` | your plugin's one line in the summary Trail prints when it closes: `backup: 3 files uploaded`. `nil` removes it. An ordinary line shows when `[general] exit_summary` is `"full"`, a warning at every level but `"off"`. The second argument is optional |
 | `trail.log(text)`, `print(…)` | a line in Trail's log file |
 
 A command (`cmd` in `run` and `spawn`) is either a **string**, run through
@@ -312,7 +319,7 @@ seconds. The command's output went to the terminal, so it is not in `result`. Us
 If the user is in the middle of something — answering a delete prompt, typing a search or a
 `:` command, selecting a range, or using the tab panel — a write waits until they are done.
 Otherwise a background job that moved the selection could change what their `y` deletes.
-Messages, `set_status`, `yank`, `marks_used`, `spawn`, `cancel` and `progress` never wait.
+Messages, `set_status`, `set_title`, `set_summary`, `yank`, `marks_used`, `spawn`, `cancel` and `progress` never wait.
 
 A waiting write that depends on where the user is (`select`, `move`, `go_parent`, `back`,
 `forward`, `command`, `run` without a `cwd`, `close_tab`) is dropped if they have moved to another entry or
@@ -444,7 +451,8 @@ trail.register_previewer{
 A previewer is a *description*: Trail runs the command itself, off the UI thread, and
 shows its output in the preview pane, numbered like any text file. `Loading…` shows
 while it runs; if you move on first, its result is thrown away. Colour escape codes are
-stripped. If the command fails or times out, the pane says why.
+stripped, and output in UTF-16 or Windows-1252 is read as such. If the command fails, times out
+or prints nothing, the pane says so.
 
 Plugin previewers take precedence over Trail's own, in load order.
 

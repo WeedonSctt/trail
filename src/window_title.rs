@@ -81,16 +81,23 @@ pub struct WindowTitle {
 }
 
 impl WindowTitle {
-    /// Writes the title for `cwd` in `mode` to `out` if it differs from the
-    /// one shown, saving the shell's title first. Switching to
+    /// Writes the title for `cwd` in `mode`, followed by `extra`, to `out` if it
+    /// differs from the one shown, saving the shell's title first. Switching to
     /// [`TitleMode::Off`] gives the shell's title back.
     ///
     /// # Errors
     /// Any error writing to `out`.
-    pub fn update(&mut self, out: &mut impl Write, mode: TitleMode, cwd: &Path) -> io::Result<()> {
-        let Some(title) = title_for(mode, cwd) else {
+    pub fn update(
+        &mut self,
+        out: &mut impl Write,
+        mode: TitleMode,
+        cwd: &Path,
+        extra: &str,
+    ) -> io::Result<()> {
+        let Some(mut title) = title_for(mode, cwd) else {
             return self.restore(out);
         };
+        title.extend(extra.chars().filter(|c| !c.is_control()));
         if self.shown.as_ref() == Some(&title) {
             return Ok(());
         }
@@ -228,7 +235,7 @@ mod tests {
         let mut out = Vec::new();
         let here = PathBuf::from("here");
 
-        title.update(&mut out, TitleMode::Dir, &here).unwrap();
+        title.update(&mut out, TitleMode::Dir, &here, "").unwrap();
         let first = String::from_utf8(out.clone()).unwrap();
         assert!(
             first.starts_with("\x1b[22;0t"),
@@ -237,11 +244,18 @@ mod tests {
         assert!(first.contains("trail here"), "{first:?}");
 
         out.clear();
-        title.update(&mut out, TitleMode::Dir, &here).unwrap();
+        title.update(&mut out, TitleMode::Dir, &here, "").unwrap();
         assert!(out.is_empty(), "an unchanged title is not rewritten");
 
+        title
+            .update(&mut out, TitleMode::Dir, &here, " · 2 up\x07loads")
+            .unwrap();
+        let more = String::from_utf8(out.clone()).unwrap();
+        assert!(more.contains("trail here · 2 uploads"), "{more:?}");
+        out.clear();
+
         title.forget();
-        title.update(&mut out, TitleMode::Dir, &here).unwrap();
+        title.update(&mut out, TitleMode::Dir, &here, "").unwrap();
         let again = String::from_utf8(out.clone()).unwrap();
         assert!(
             again.contains("trail here") && !again.contains("\x1b[22"),
@@ -249,7 +263,7 @@ mod tests {
         );
 
         out.clear();
-        title.update(&mut out, TitleMode::Off, &here).unwrap();
+        title.update(&mut out, TitleMode::Off, &here, "").unwrap();
         // Blanked first, for a terminal that ignores the restore after it.
         assert_eq!(
             String::from_utf8(out.clone()).unwrap(),
@@ -257,7 +271,7 @@ mod tests {
         );
 
         out.clear();
-        title.update(&mut out, TitleMode::Off, &here).unwrap();
+        title.update(&mut out, TitleMode::Off, &here, "").unwrap();
         assert!(
             out.is_empty(),
             "off with nothing to give back writes nothing"

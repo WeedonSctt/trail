@@ -3,12 +3,11 @@
 The design of Trail's Lua plugin API: what a plugin can read, what it can ask for, what it
 is told about, and the rules that keep it from getting in the user's way.
 
-It has two layers. The **first layer** is built on the `feat/plugins` branch. It was designed
-against v1.9.1 and replayed onto v1.15.1 with only the changes needed to compile, so it knows
-nothing about marks, background transfers, command results, the terminal panel or anything
-else Trail gained in between. The **second layer**, designed here on 2026-12-15 and not built
-yet, brings the API up to v1.15.1. Anything marked **planned** belongs to it; everything else
-exists on the branch. §10 gives the build order and says which steps are done.
+It has two layers, both on the `feat/plugins` branch. The **first layer** was designed against
+v1.9.1 and replayed onto v1.15.1 with only the changes needed to compile, so it knew nothing
+about marks, background transfers, command results, the terminal panel or anything else Trail
+gained in between. The **second layer**, designed and built on 2026-12-15, brings the API up to
+v1.15.1. §10 gives the order it was built in.
 
 User-facing reference: [`plugin_guide.md`](plugin_guide.md). Triage entry:
 [`upcoming_features.md`](upcoming_features.md) §2.14.
@@ -61,7 +60,7 @@ Every decision below follows from these, so they come first.
 4. **Additive only.** Every existing plugin keeps working unchanged. Hooks gain a second
    argument rather than changing the first.
 5. **Honest about trust.** See §6.1.
-6. **A plugin names what it acts on** (planned). "The selection" can change between a plugin
+6. **A plugin names what it acts on.** "The selection" can change between a plugin
    asking and Trail acting. Every function that changes files takes paths.
 7. **The user's hands come first.** Nothing a plugin asks for may change the
    meaning of the key the user is about to press. See §3.5.
@@ -144,10 +143,8 @@ So the host applies requests that change the view, the marks, the settings or fi
 Trail is **settled**: in Navigation Mode, with no delete prompt and no terminal panel question
 on screen. Otherwise they are **held**, in order, and applied when Trail next settles.
 
-- **Never held:** `notify`, `error`, `set_status`, `log`, `yank`, `marks_used`,
-  `spawn`, `cancel` and `progress`, and of the
-  planned ones `set_title` and `set_summary`. None
-  changes what a key will do.
+- **Never held:** `notify`, `error`, `set_status`, `set_title`, `set_summary`, `log`, `yank`,
+  `marks_used`, `spawn`, `cancel` and `progress`. None changes what a key will do.
 - **Dropped instead of applied late:** a held request that means "here" (`select`, `move`,
   `go_parent`, `back`, `forward`, `command`, `run`, `close_tab` without a number) if the directory or
   the selected entry changed while it waited. The log says so.
@@ -196,12 +193,12 @@ piece of Trail's work:
 | `trail.on_run(fn)` | a `!`, `:git` or labelled `trail.run` command ends | the run result (§4.11) |
 | `trail.on_tab_change(fn)` | the active tab, or the number of tabs, changes | the `trail.tabs()` table |
 | `trail.on_terminal(fn)` | the panel opens, closes or changes focus; a shell starts or ends | the `trail.terminal()` table |
-| `trail.on_quit(fn)` **planned** | Trail is closing | `{ cancelled }` (§4.16) |
+| `trail.on_quit(fn)` | Trail is closing | `{ cancelled }` (§4.16) |
 
 Hooks run in load order (`[plugins] enabled` order), which is a promise.
 
 Each also has its name in `trail.on`: `"marks_change"`, `"transfer"`, `"run"`,
-`"tab_change"`, `"terminal"`, and for the planned one `"quit"`.
+`"tab_change"`, `"terminal"` and `"quit"`.
 
 ### 4.2 Reads — inside a hook, action, or job callback
 
@@ -307,13 +304,13 @@ or times out (`timeout_ms`, default 5 000) shows its error in the pane instead.
 
 Plugin previewers are consulted before the built-in ones, in load order.
 
-Output cut at `max_lines` already shows Trail's "stops early" note. **Planned**, so a plugin
-preview follows the other rules built-in previews gained in v1.11.3:
+Output cut at `max_lines` shows Trail's "stops early" note, and a plugin preview follows the
+other rules built-in previews gained in v1.11.3:
 
 - output is decoded with `preview::text::decode_text`, so a tool that writes Windows-1252 or
-  UTF-16 is readable, where today it is decoded as UTF-8 with replacement characters;
-- a command that succeeds and prints nothing shows `(no output)`. Today it shows
-  `(empty file)`, which is wrong about the file.
+  UTF-16 is readable;
+- a command that succeeds and prints nothing shows `(no output)`, not `(empty file)`, which
+  would be wrong about the file.
 
 The earlier draft deferred Lua previewers because a provider must answer synchronously
 or defer to a worker, and Lua can do neither safely. A declarative previewer sidesteps
@@ -578,7 +575,7 @@ trail.save_options{ level = 9 }
   is nothing to wait for, and a mistake is an error at the call. Saving also works in `on_quit`.
 - Only the calling plugin's own file. Values are strings, numbers, booleans, arrays and tables.
 
-### 4.16 Leaving a trace: exit summary and window title **planned**
+### 4.16 Leaving a trace: exit summary and window title
 
 | Call | Does |
 |---|---|
@@ -592,7 +589,8 @@ trail.save_options{ level = 9 }
   dropped from both, as they are from a directory name.
 - `on_quit` runs once the user's quit has been accepted, under the ordinary budget, with the
   read functions available. It cannot stop the quit, and of the requests it makes only
-  `set_summary` and `log` are honoured: there is no session left to change.
+  `set_summary` is honoured: there is no session left to change. `log` and `save_options` act at
+  once, so they work too.
 
 ---
 
@@ -765,10 +763,11 @@ them from step 0 on.
 | 3, **done** | Long jobs (§4.7) | splits the progress bar, which step 2 has just put in front of plugins |
 | 4, **done** | Bookmarks and jumps, tabs, settings (§4.12, §4.14, §4.15) | small, and independent of each other |
 | 5, **done** | Terminal panel (§4.13) | the most to test by hand |
-| 6 | Exit summary, window title, `on_quit`, previewer rules (§4.6, §4.16) | finishing touches |
+| 6, **done** | Exit summary, window title, `on_quit`, previewer rules (§4.6, §4.16) | finishing touches |
 
-Write functions live in `src/plugin/writes.rs` and registration in `api.rs`. Both will pass the
-500-line ceiling as steps land, and split by area when they do.
+Registration lives in `src/plugin/api.rs`, the plain write functions in `writes.rs`, and each area
+that needs more has a file of its own with both halves in it, what Lua calls and what the host
+applies: `files`, `transfers`, `jobs`, `places`, `options`, `panel`.
 
 Every function gets a test in `tests/integration/plugin_api_tests.rs`, an entry in
 `docs/plugin_guide.md` and a line in `CHANGELOG.md` in the same step. These need a test of

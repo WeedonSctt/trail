@@ -175,7 +175,8 @@ async fn run_with_timeout(
                 None => "was killed".to_owned(),
             })
         }
-        Ok(Ok(out)) => Ok(String::from_utf8_lossy(&out.stdout).into_owned()),
+        // Decoded as a file is: a tool may write UTF-16 or an ANSI code page.
+        Ok(Ok(out)) => Ok(crate::preview::text::decode_text(&out.stdout)),
     }
 }
 
@@ -186,6 +187,11 @@ async fn run_with_timeout(
 /// ANSI escapes, and `sanitize` would otherwise leave their parameters behind
 /// as visible `[1;31m` noise once it had replaced the ESC.
 fn to_lines(stdout: &str, max_lines: usize) -> (PreviewContent, bool) {
+    if stdout.is_empty() {
+        // No lines at all would read as "(empty file)", which the file is not.
+        let note = "      (no output)".to_owned();
+        return (PreviewContent::Text(vec![note]), false);
+    }
     let mut lines = stdout.lines();
     let shown: Vec<String> = lines
         .by_ref()
@@ -305,6 +311,16 @@ mod tests {
         assert_eq!(strip_ansi("\u{1b}[1;31mred\u{1b}[0m plain"), "red plain");
         assert_eq!(strip_ansi("\u{1b}]0;title\u{7}after"), "after");
         assert_eq!(strip_ansi("no escapes"), "no escapes");
+    }
+
+    #[test]
+    fn a_command_that_prints_nothing_says_so() {
+        let (content, truncated) = to_lines("", 10);
+        let PreviewContent::Text(lines) = content else {
+            panic!("not text");
+        };
+        assert_eq!(lines, ["      (no output)"]);
+        assert!(!truncated);
     }
 
     #[test]

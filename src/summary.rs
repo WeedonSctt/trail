@@ -173,6 +173,17 @@ pub struct UnfinishedTransfer {
     pub into: String,
 }
 
+/// What a plugin has to say at exit, set with `trail.set_summary`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PluginLine {
+    /// The plugin.
+    pub plugin: String,
+    /// What it says.
+    pub text: String,
+    /// Whether it is a warning, shown wherever Trail's own are.
+    pub warning: bool,
+}
+
 /// Everything [`summary`] needs, read out of the session at exit.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SessionReport {
@@ -214,6 +225,8 @@ pub struct SessionReport {
     pub unused_marks: usize,
     /// Copies and moves still running.
     pub transfers: Vec<UnfinishedTransfer>,
+    /// What plugins have to say, in load order.
+    pub plugins: Vec<PluginLine>,
 }
 
 impl SessionReport {
@@ -258,6 +271,7 @@ impl SessionReport {
                     into: pathfmt::display(&t.into),
                 })
                 .collect(),
+            plugins: state.plugins.summaries().cloned().collect(),
         }
     }
 }
@@ -282,11 +296,13 @@ pub fn summary(report: &SessionReport, level: ExitSummary, width: u16) -> Vec<St
     if level == ExitSummary::Full {
         lines.extend(joined(activity(report)));
         lines.extend(joined(operations(report)));
+        lines.extend(plugin_lines(report, false, width));
     }
     let warnings = warnings(report, level);
     if !warnings.is_empty() {
         lines.push(format!("! {}", warnings.join(" · ")));
     }
+    lines.extend(plugin_lines(report, true, width));
     lines.extend(transfer_lines(report, width));
     lines
 }
@@ -389,6 +405,27 @@ fn warnings(report: &SessionReport, level: ExitSummary) -> Vec<String> {
     parts
 }
 
+/// One line for each plugin with a warning, or for each with something else to
+/// say: `backup: 3 files uploaded`, cut to fit.
+fn plugin_lines(report: &SessionReport, warnings: bool, width: usize) -> Vec<String> {
+    report
+        .plugins
+        .iter()
+        .filter(|line| line.warning == warnings)
+        .map(|line| {
+            let mark = if warnings { "! " } else { "" };
+            let text = crate::preview::provider::sanitize(&line.text);
+            let full = format!("{mark}{}: {text}", line.plugin);
+            // One column short of the width, as the first line is.
+            if full.chars().count() < width {
+                return full;
+            }
+            let cut: String = full.chars().take(width.saturating_sub(2)).collect();
+            cut + "…"
+        })
+        .collect()
+}
+
 /// One line for each copy or move still running.
 fn transfer_lines(report: &SessionReport, width: usize) -> Vec<String> {
     const STOP: &str = " (Ctrl-c stops it, and may leave a file half-copied)";
@@ -460,6 +497,31 @@ mod tests {
             trashed: 3,
             unused_marks: 4,
             ..quiet()
+        }
+    }
+
+    #[test]
+    fn plugins_have_a_line_each_and_their_warnings_show_at_every_level() {
+        let line = |plugin: &str, text: &str, warning| PluginLine {
+            plugin: plugin.to_owned(),
+            text: text.to_owned(),
+            warning,
+        };
+        let report = SessionReport {
+            plugins: vec![
+                line("backup", "3 files uploaded", false),
+                line("sync", "2 files\nnot sent", true),
+            ],
+            ..quiet()
+        };
+        let full = summary(&report, ExitSummary::Full, 80);
+        assert_eq!(full[1], "backup: 3 files uploaded");
+        assert!(full[2].starts_with("! sync: 2 files") && !full[2].contains('\n'));
+        assert_eq!(summary(&report, ExitSummary::Warnings, 80).len(), 1);
+        assert_eq!(summary(&report, ExitSummary::Brief, 80).len(), 2);
+        assert!(summary(&report, ExitSummary::Off, 80).is_empty());
+        for line in summary(&report, ExitSummary::Full, 20).iter().skip(1) {
+            assert!(line.chars().count() < 20, "{line}");
         }
     }
 

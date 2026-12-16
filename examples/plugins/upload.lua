@@ -12,7 +12,8 @@
 -- Closing Trail does not stop an upload: it waits for it, and says so.
 --
 -- Demonstrates: `trail.spawn` with a `title` and `on_output`, `trail.progress`,
--- `trail.cancel`, `wait_on_exit`, `trail.options`.
+-- `trail.cancel`, `wait_on_exit`, `trail.options`,
+-- `trail.set_summary`.
 
 local remote = trail.options{ remote = "drive:" }.remote
 
@@ -21,6 +22,8 @@ local remote = trail.options{ remote = "drive:" }.remote
 local function percentage(line)
     return tonumber(line:match("(%d+)%%"))
 end
+
+local uploaded = 0
 
 local function upload(path)
     local name = path:match("[^/\\]+$")
@@ -44,6 +47,8 @@ local function upload(path)
             elseif result.ok then
                 trail.marks_used(path)
                 trail.notify(name .. " uploaded")
+                uploaded = uploaded + 1
+                trail.set_summary(uploaded .. " uploaded")
             else
                 trail.error("upload of " .. name .. " failed: " .. result.stderr)
             end

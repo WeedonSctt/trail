@@ -37,6 +37,7 @@ pub(crate) enum Event {
     Run,
     TabChange,
     Terminal,
+    Quit,
 }
 
 impl Event {
@@ -49,6 +50,7 @@ impl Event {
         Event::Run,
         Event::TabChange,
         Event::Terminal,
+        Event::Quit,
     ];
 
     /// The name `trail.on` takes, and `trail.on_<name>` carries.
@@ -62,6 +64,7 @@ impl Event {
             Event::Run => "run",
             Event::TabChange => "tab_change",
             Event::Terminal => "terminal",
+            Event::Quit => "quit",
         }
     }
 }

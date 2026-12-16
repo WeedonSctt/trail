@@ -270,7 +270,7 @@ trail.register_action("ls", function() trail.command("!ls") end)
     run_commands(&mut state, &tx, &RunResult::Success);
     assert_eq!(status(&state).as_deref(), Some("test !ls"));
 
-    press(&mut state, &tx, "!ls\n");
+    press(&mut state, &tx, ":!ls\n");
     run_commands(&mut state, &tx, &RunResult::Success);
     assert_eq!(status(&state).as_deref(), Some("user !ls"));
 }
@@ -283,10 +283,10 @@ fn test_status_keeps_the_last_test_result() {
         dir.path(),
         include_str!("../../examples/plugins/test_status.lua"),
     );
-    press(&mut state, &tx, "!cargo test\n");
+    press(&mut state, &tx, ":!cargo test\n");
     run_commands(&mut state, &tx, &RunResult::Failed { code: Some(1) });
     assert_eq!(status(&state).as_deref(), Some("tests FAILED · 2s"));
-    press(&mut state, &tx, "!ls\n");
+    press(&mut state, &tx, ":!ls\n");
     run_commands(&mut state, &tx, &RunResult::Success);
     assert_eq!(status(&state).as_deref(), Some("tests FAILED · 2s"));
 }
@@ -333,7 +333,7 @@ async fn a_jobs_output_arrives_and_moves_its_bar() {
 local id, seen = nil, {}
 trail.register_action("go", function()
     id = trail.spawn{
-        cmd = { "sort" }, stdin = "b\na\n", title = "sorting",
+        cmd = { "sort" }, stdin = "pear\napple\n", title = "sorting",
         on_output = function(lines)
             for _, line in ipairs(lines) do table.insert(seen, line) end
             trail.progress(id, { done = #seen, total = 4, text = "lines" })
@@ -357,7 +357,7 @@ end)
     };
     drive(&mut state, &tx, &mut rx, halfway).await;
     drive(&mut state, &tx, &mut rx, |state| status(state).is_some()).await;
-    assert_eq!(status(&state).as_deref(), Some("ab 0"));
+    assert_eq!(status(&state).as_deref(), Some("applepear 0"));
     run_action(&mut state, &tx, "jobs", "");
     assert_eq!(notice(&state), "0 ");
 }

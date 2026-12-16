@@ -237,6 +237,15 @@ pub enum PluginRequest {
     Error(String),
     /// Set or clear the plugin's segment of the status bar.
     SetStatus(Option<String>),
+    /// Set or clear what the plugin adds to the terminal's title.
+    SetTitle(Option<String>),
+    /// Set or clear the plugin's line in the exit summary.
+    SetSummary {
+        /// The line, without the plugin's name.
+        text: Option<String>,
+        /// Whether it is a warning.
+        warning: bool,
+    },
 }
 
 /// What a finished job reports back to its `on_exit` callback.

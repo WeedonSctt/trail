@@ -500,11 +500,12 @@ trail.bind("gs", "dir_summary")
 trail.register_previewer{ extensions = { "json" }, command = { "jq", ".", "{path}" } }
 ```
 
-A plugin can read the selection, the listing and the config; navigate, select, sort and run
-Trail commands; claim keys Trail does not use; put standing text in the status bar; run
-commands in the background with a callback; and register previewers. Every call runs under
-`[plugins] budget_ms`, and anything slow goes through `trail.spawn`, off the UI thread. Plugins
-are trusted code — Trail does not sandbox them.
+A plugin can read the selection, the marks, the listing and the config; navigate, rename, copy
+and run Trail commands; claim keys Trail does not use; put standing text in the status bar; run
+commands in the background with a progress bar, or in a new terminal panel shell; hear how
+copies and commands ended; keep its own config file; and register previewers. Every call runs
+under `[plugins] budget_ms`, and anything slow goes through `trail.spawn`, off the UI thread.
+Plugins are trusted code — Trail does not sandbox them.
 
 Working examples are in [`examples/plugins/`](examples/plugins). Full API reference:
 **[docs/plugin_guide.md](docs/plugin_guide.md)**.

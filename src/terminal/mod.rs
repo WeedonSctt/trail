@@ -474,13 +474,9 @@ impl TerminalPanel {
 
     /// `:term close`: closes the active shell, or asks first under `policy`.
     pub fn request_close(&mut self, policy: ConfirmPolicy) {
-        let Some(session) = self.sessions.get(self.active) else {
-            return;
-        };
-        let id = session.id();
         match self.close_question(self.active, policy) {
             Some(question) => self.pending = Some(question),
-            None => self.close(id),
+            None => self.close_active(),
         }
     }
 

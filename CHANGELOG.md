@@ -74,6 +74,8 @@ the commits said rather than what the users saw.
 - Plugins can run a command in a new terminal panel shell (`trail.term_open`), show and hide
   the panel, and hear when it changes (`trail.on_terminal`). They can never type into a shell
   that is already open.
+- Plugins can add to the terminal's title (`trail.set_title`), leave a line in the exit summary
+  (`trail.set_summary`) and act when Trail closes (`trail.on_quit`).
 - Example plugins in `examples/plugins/`. Among them, `zip_targets` archives the marked files
   with `gz`, `number_files` numbers them with `gn`, `backup` copies them to a bookmarked
   directory with `gb`, and `test_status` keeps the last test result in the status bar.

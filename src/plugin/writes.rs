@@ -114,6 +114,28 @@ pub(crate) fn install_writes(lua: &Lua, trail: &Table) -> mlua::Result<()> {
     )?;
 
     trail.set(
+        "set_title",
+        lua.create_function(|lua, text: Option<String>| {
+            let text = text.filter(|t| !t.trim().is_empty());
+            push(lua, PluginRequest::SetTitle(text))
+        })?,
+    )?;
+    trail.set(
+        "set_summary",
+        lua.create_function(|lua, (text, opts): (Option<String>, Option<Table>)| {
+            let warning: Option<bool> = match opts {
+                Some(opts) => opts.get("warning")?,
+                None => None,
+            };
+            let request = PluginRequest::SetSummary {
+                text: text.filter(|t| !t.trim().is_empty()),
+                warning: warning.unwrap_or(false),
+            };
+            push(lua, request)
+        })?,
+    )?;
+
+    trail.set(
         "mark",
         lua.create_function(|lua, paths: Value| {
             push(lua, PluginRequest::Mark(path_list(paths, "mark")?))

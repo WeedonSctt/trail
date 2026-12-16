@@ -19,6 +19,7 @@
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 
+use mlua::IntoLuaMulti;
 use tokio::sync::mpsc;
 
 use crate::actions::{self, shell_exec, Action};
@@ -26,6 +27,7 @@ use crate::app::mode::Mode;
 use crate::app::state::AppState;
 use crate::input::command_parser::{self, ParsedCommand};
 use crate::plugin::announce::{self, Announced};
+use crate::plugin::api::Event;
 use crate::plugin::files::{self, Relist};
 use crate::plugin::jobs::Jobs;
 use crate::plugin::options;
@@ -36,6 +38,7 @@ use crate::plugin::request::{
 };
 use crate::plugin::results::FinishedRun;
 use crate::plugin::transfers;
+use crate::summary::PluginLine;
 use crate::terminal::TermCommand;
 use crate::workers::WorkerMsg;
 
@@ -56,6 +59,9 @@ pub const MAX_COMMANDS: usize = 4;
 /// How many requests may wait for the user to finish what they are doing.
 pub const MAX_HELD: usize = 64;
 
+/// One value for each plugin that set one, in load order.
+type Slots<T> = Vec<(String, T)>;
+
 /// What Trail keeps on plugins' behalf between events.
 #[derive(Debug, Default)]
 pub struct HostState {
@@ -65,7 +71,11 @@ pub struct HostState {
     ///
     /// Unlike a notice, one stays until its plugin clears it: it is for
     /// standing information, not for reporting that something happened.
-    statuses: Vec<(String, String)>,
+    statuses: Slots<String>,
+    /// What each plugin adds to the terminal's title.
+    titles: Slots<String>,
+    /// Each plugin's line in the exit summary.
+    summaries: Slots<PluginLine>,
     /// What plugins have been told, and what they have yet to be.
     pub(crate) announced: Announced,
     /// The newest command of the user's, or shown as one, to have ended.
@@ -93,6 +103,19 @@ impl HostState {
     /// The status-bar segments plugins have set, in load order.
     pub fn statuses(&self) -> impl Iterator<Item = &str> {
         self.statuses.iter().map(|(_, text)| text.as_str())
+    }
+
+    /// What plugins add to the end of the terminal's title: ` · 2 uploads`.
+    pub fn title_suffix(&self) -> String {
+        self.titles
+            .iter()
+            .map(|(_, text)| format!(" · {text}"))
+            .collect()
+    }
+
+    /// What plugins have to say in the exit summary, in load order.
+    pub fn summaries(&self) -> impl Iterator<Item = &PluginLine> {
+        self.summaries.iter().map(|(_, line)| line)
     }
 }
 
@@ -150,6 +173,38 @@ pub fn settle(
     }
 }
 
+/// Tells plugins that Trail is closing, once nothing can stop it any more.
+///
+/// The session is over, so of what they ask for only the exit summary is
+/// honoured.
+pub fn quit(state: &mut AppState, cancelled: bool) {
+    let Some(engine) = &state.plugin_engine else {
+        return;
+    };
+    engine.fire_event(state, Event::Quit, |lua| {
+        let t = lua.create_table()?;
+        t.set("cancelled", cancelled)?;
+        t.into_lua_multi(lua)
+    });
+    for queued in take(state) {
+        let PluginRequest::SetSummary { text, warning } = queued.request else {
+            tracing::info!(
+                plugin = %queued.plugin,
+                "too late, Trail is closing: {:?}", queued.request
+            );
+            continue;
+        };
+        let line = text.map(|text| PluginLine {
+            plugin: queued.plugin.clone(),
+            text,
+            warning,
+        });
+        set_slot(state, &queued.plugin, line, |plugins| {
+            &mut plugins.summaries
+        });
+    }
+}
+
 fn take(state: &AppState) -> Vec<QueuedRequest> {
     state
         .plugin_engine
@@ -175,6 +230,8 @@ fn must_wait(request: &PluginRequest) -> bool {
         PluginRequest::Notify(_)
             | PluginRequest::Error(_)
             | PluginRequest::SetStatus(_)
+            | PluginRequest::SetTitle(_)
+            | PluginRequest::SetSummary { .. }
             | PluginRequest::Yank(_)
             | PluginRequest::MarksUsed(_)
             | PluginRequest::Spawn(_)
@@ -500,19 +557,36 @@ fn apply_request(queued: QueuedRequest, state: &mut AppState, worker_tx: &mpsc::
         PluginRequest::Notify(text) => state.notify(text),
         PluginRequest::Error(text) => state.set_error(text),
         PluginRequest::SetStatus(text) => {
-            set_status(state, plugin, text);
+            set_slot(state, plugin, text, |plugins| &mut plugins.statuses);
+        }
+        PluginRequest::SetTitle(text) => {
+            set_slot(state, plugin, text, |plugins| &mut plugins.titles);
+        }
+        PluginRequest::SetSummary { text, warning } => {
+            let line = text.map(|text| PluginLine {
+                plugin: plugin.to_owned(),
+                text,
+                warning,
+            });
+            set_slot(state, plugin, line, |plugins| &mut plugins.summaries);
         }
     }
 }
 
-/// Sets or clears `plugin`'s segment of the status bar.
-fn set_status(state: &mut AppState, plugin: &str, text: Option<String>) {
-    let statuses = &mut state.plugins.statuses;
-    statuses.retain(|(owner, _)| owner != plugin);
-    if let Some(text) = text {
-        statuses.push((plugin.to_owned(), text));
+/// Sets or clears `plugin`'s value among the `slots` picked out, keeping them
+/// in load order.
+fn set_slot<T>(
+    state: &mut AppState,
+    plugin: &str,
+    value: Option<T>,
+    slots: impl Fn(&mut HostState) -> &mut Slots<T>,
+) {
+    let slots = slots(&mut state.plugins);
+    slots.retain(|(owner, _)| owner != plugin);
+    if let Some(value) = value {
+        slots.push((plugin.to_owned(), value));
         if let Some(engine) = &state.plugin_engine {
-            statuses.sort_by_key(|(owner, _)| engine.load_position(owner));
+            slots.sort_by_key(|(owner, _)| engine.load_position(owner));
         }
     }
     state.dirty = true;

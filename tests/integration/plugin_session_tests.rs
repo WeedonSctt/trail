@@ -439,3 +439,40 @@ end)
     settle(&mut state, &tx);
     assert_eq!(status(&state).as_deref(), Some("false false 0"));
 }
+
+// ── Leaving a trace ───────────────────────────────────────────────────────────
+
+#[test]
+fn plugins_add_to_the_title_and_the_exit_summary() {
+    let dir = fixture();
+    let (tx, _rx) = workers::channel();
+    let mut state = with_plugin(
+        dir.path(),
+        r#"
+trail.register_action("go", function()
+    trail.set_title("2 uploads")
+    trail.set_summary("2 uploaded")
+end)
+trail.register_action("done", function() trail.set_title(nil) end)
+trail.on_quit(function(quit)
+    trail.set_summary("cancelled " .. tostring(quit.cancelled) .. " in " ..
+        trail.cwd().path:match("[^/\\]+$"), { warning = true })
+    trail.navigate("sub")
+end)
+"#,
+    );
+    run_action(&mut state, &tx, "go", "");
+    assert_eq!(state.plugins.title_suffix(), " · 2 uploads");
+    assert_eq!(state.plugins.summaries().next().unwrap().text, "2 uploaded");
+    run_action(&mut state, &tx, "done", "");
+    assert_eq!(state.plugins.title_suffix(), "");
+
+    let before = state.cwd.clone();
+    trail::plugin::host::quit(&mut state, true);
+    assert_eq!(state.cwd, before, "there is no session left to change");
+    let report = trail::summary::SessionReport::from_state(&state, true, false);
+    assert_eq!(report.plugins.len(), 1);
+    assert!(report.plugins[0].warning);
+    let name = before.file_name().unwrap().to_string_lossy();
+    assert_eq!(report.plugins[0].text, format!("cancelled true in {name}"));
+}
