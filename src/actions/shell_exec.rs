@@ -86,6 +86,36 @@ impl ShellPause {
     }
 }
 
+/// Turns the terminal's full key reporting back on, which is what lets Trail tell
+/// `Ctrl+.` from `.` on Windows.
+///
+/// Under ConPTY, keys carry their modifiers only while the terminal is in
+/// win32-input-mode (`CSI ?9001h`). A program run with `!` can switch it off as it
+/// exits (Claude Code does), and it then stays off for the whole terminal tab, so
+/// even a Trail started afterwards in that tab gets `Ctrl+.` as a plain `.`. The
+/// same program may leave kitty keyboard flags set, under which the terminal sends
+/// keys ConPTY cannot translate. Trail sets neither itself, so it puts both back
+/// at startup and after every external command.
+///
+/// Elsewhere this writes nothing: Trail does not use either mode outside Windows,
+/// and `?9001h` would switch a Linux WezTerm into an encoding crossterm cannot read
+/// there.
+///
+/// # Errors
+///
+/// Returns the write error; callers log it, since a lost mode is not worth failing
+/// over.
+pub fn reclaim_key_reporting(out: &mut impl Write) -> std::io::Result<()> {
+    if cfg!(windows) {
+        out.write_all(RECLAIM_KEY_REPORTING)?;
+        out.flush()?;
+    }
+    Ok(())
+}
+
+/// Kitty keyboard flags set to none (`CSI = 0 ; 1 u`), then win32-input-mode on.
+const RECLAIM_KEY_REPORTING: &[u8] = b"\x1b[=0;1u\x1b[?9001h";
+
 /// Errors that can arise while running an external process.
 #[derive(Debug, Error)]
 pub enum ShellExecError {
@@ -166,6 +196,9 @@ pub fn run_external(
     }
     if let Err(e) = execute!(stdout(), EnterAlternateScreen) {
         tracing::error!("failed to re-enter alternate screen after subprocess: {e}");
+    }
+    if let Err(e) = reclaim_key_reporting(&mut stdout()) {
+        tracing::warn!("failed to restore key reporting after subprocess: {e}");
     }
 
     Ok(report)
@@ -422,6 +455,19 @@ pub fn shell_argv(spec: &str, command: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Windows gets win32-input-mode back, with kitty flags cleared first; other
+    /// systems get nothing, since `?9001h` would break their key input.
+    #[test]
+    fn key_reporting_is_reclaimed_on_windows_only() {
+        let mut out = Vec::new();
+        reclaim_key_reporting(&mut out).unwrap();
+        if cfg!(windows) {
+            assert_eq!(out, b"\x1b[=0;1u\x1b[?9001h");
+        } else {
+            assert!(out.is_empty());
+        }
+    }
 
     #[test]
     fn blank_spec_falls_back_to_the_platform_default() {

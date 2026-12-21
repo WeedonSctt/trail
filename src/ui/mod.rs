@@ -22,13 +22,14 @@ pub fn theme_colour(value: &str) -> ratatui::style::Color {
     theme::parse_color(value)
 }
 
-use ratatui::backend::Backend;
-use ratatui::layout::{Constraint, Direction, Layout, Rect};
+use ratatui::backend::{Backend, ClearType};
+use ratatui::buffer::Buffer;
+use ratatui::layout::{Constraint, Direction, Layout, Position, Rect};
 use ratatui::Terminal;
 use std::io;
 
 use crate::app::mode::Mode;
-use crate::app::state::{AppState, PreviewSlot};
+use crate::app::state::{AppState, PreviewSlot, ScreenMemory};
 use crate::preview::provider::PreviewContent;
 
 /// Where each panel goes this frame.
@@ -145,37 +146,45 @@ fn image_needs_clear(slot: &mut PreviewSlot, pane: Option<Rect>) -> bool {
 pub fn render<B: Backend>(terminal: &mut Terminal<B>, state: &mut AppState) -> io::Result<()> {
     // An inline image is drawn by the *terminal*, not by ratatui: the protocol
     // sequence places a picture that the cell diff knows nothing about and
-    // therefore cannot erase. Clearing when the previous frame drew one and this
-    // one does not is what keeps a placement from sitting under the next
-    // preview.
+    // therefore cannot erase. Erasing the panes an image leaves or arrives in is
+    // what keeps a placement from sitting under the next preview.
     //
-    // This used to be an unconditional `terminal.clear()` on every frame — a
-    // physical clear-screen and a full repaint per keystroke, which is what made
-    // navigation flicker. The ghost content it was hiding came from preview text
-    // being written to the terminal unsanitized, so a stray ESC in a "text" file
-    // moved the cursor and painted outside the pane. That is fixed at the source
-    // in `preview::provider::sanitize`, which leaves ratatui's own diff free to
-    // do what it is good at.
+    // Only those panes. Clearing the whole screen for it, as v1.12.2 did, blanked
+    // and repainted the file list and the status bar too, and that was the flash
+    // on `.`, `R`, sorting and opening a panel while an image was showing.
     let size = terminal.size()?;
-    let panes = Panes::new(Rect::new(0, 0, size.width, size.height), state);
-    state.file_area_rows = panes.file_area_rows;
-    // The window shrank, or a shell was maximized, with the panel open. Otherwise
-    // the keys would go on driving a selector nobody can see.
-    if matches!(state.mode, Mode::Tabs { .. }) && panes.tabs.is_none() {
-        state.mode = Mode::Navigation;
-    }
-    let drawing_image =
-        panes.files_shown && matches!(state.preview.content, PreviewContent::Image(_));
-    let image_moved = image_needs_clear(
+    let area = Rect::new(0, 0, size.width, size.height);
+    let panes = Panes::new(area, state);
+    let drawing_image = panes.files_shown
+        && matches!(&state.preview.content, PreviewContent::Image(image) if image.draws_over_cells);
+    let placed_anew = image_needs_clear(
         &mut state.preview,
         panes.files_shown.then_some(panes.preview),
     );
-    if image_moved || (state.preview.drew_image && !drawing_image) {
-        terminal.clear()?;
+    let mut erase: Vec<Rect> = Vec::new();
+    let previous = state.screen.image_pane;
+    if placed_anew || (previous.is_some() && !drawing_image) {
+        erase.extend(previous);
+        if placed_anew && previous != Some(panes.preview) {
+            erase.push(panes.preview);
+        }
     }
-    state.preview.drew_image = drawing_image;
+    state.screen.image_pane = drawing_image.then_some(panes.preview);
+    if !erase.is_empty() {
+        erase_panes(terminal, &mut state.screen, area, &erase)?;
+    }
 
-    terminal.draw(|frame| {
+    let completed = terminal.draw(|frame| {
+        // Laid out again from the frame's own area. The size read above comes from
+        // a separate query, and if the terminal was resized in between, a layout
+        // made from it writes past the frame's buffer, which panics.
+        let panes = Panes::new(frame.area(), state);
+        state.file_area_rows = panes.file_area_rows;
+        // The window shrank, or a shell was maximized, with the panel open.
+        // Otherwise the keys would go on driving a selector nobody can see.
+        if matches!(state.mode, Mode::Tabs { .. }) && panes.tabs.is_none() {
+            state.mode = Mode::Navigation;
+        }
         status_bar::draw(frame, panes.status, state);
         if let Some(panel) = panes.terminal {
             terminal_panel::draw(frame, panel, state);
@@ -204,5 +213,63 @@ pub fn render<B: Backend>(terminal: &mut Terminal<B>, state: &mut AppState) -> i
         // must have finished with it.
         preview_panel::draw(frame, panes.preview, state);
     })?;
+    state.screen.last_frame = Some(remembered(completed.buffer));
     Ok(())
+}
+
+/// Erases `panes` from the screen and makes the next draw repaint them, leaving
+/// every other cell as it is.
+///
+/// Each pane is erased from its left edge to the end of the line, which for the
+/// preview, the rightmost pane, is the pane itself. The erase has to be a real one
+/// (`EL`), the same operation a full clear uses, since that is what removes an
+/// image placement; ratatui never writes to the cells an image reserves.
+///
+/// ratatui then has to repaint what was erased, though its record of the last
+/// frame says those cells already hold their content. That record is private, so
+/// it is replaced: the renderer's own copy of the last frame, with the erased
+/// cells blanked, becomes the frame ratatui diffs against. With no copy, or one
+/// of another size, this falls back to clearing the screen.
+fn erase_panes<B: Backend>(
+    terminal: &mut Terminal<B>,
+    memory: &mut ScreenMemory,
+    area: Rect,
+    panes: &[Rect],
+) -> io::Result<()> {
+    let Some(mut screen) = memory.last_frame.take().filter(|frame| frame.area == area) else {
+        return terminal.clear();
+    };
+    let backend = terminal.backend_mut();
+    for pane in panes {
+        let pane = pane.intersection(area);
+        for y in pane.top()..pane.bottom() {
+            backend.set_cursor_position(Position { x: pane.x, y })?;
+            backend.clear_region(ClearType::UntilNewLine)?;
+            for x in pane.x..area.right() {
+                screen[(x, y)].reset();
+            }
+        }
+    }
+    backend.flush()?;
+    // The buffer about to be drawn into becomes this copy, and `swap_buffers`
+    // makes it the one diffed against, handing over a cleared buffer to draw into.
+    *terminal.current_buffer_mut() = screen;
+    terminal.swap_buffers();
+    Ok(())
+}
+
+/// A copy of a drawn frame, for [`erase_panes`], with every image sequence
+/// replaced by a blank cell.
+///
+/// An image's sequence sits in one cell and can run to megabytes; the copy only
+/// stands for what the screen holds outside the panes being erased, and an image
+/// is always inside them.
+fn remembered(frame: &Buffer) -> Buffer {
+    let mut copy = Buffer::empty(frame.area);
+    for (kept, cell) in copy.content.iter_mut().zip(&frame.content) {
+        if !cell.symbol().starts_with('\x1b') {
+            kept.clone_from(cell);
+        }
+    }
+    copy
 }

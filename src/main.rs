@@ -247,6 +247,11 @@ async fn run() -> Result<()> {
     // establishing the enter/exit pair correctly here avoids rework later.
     tty::enable_raw_mode()?;
     execute!(stdout(), EnterAlternateScreen)?;
+    // A program run earlier in this terminal tab may have switched off the key
+    // reporting `Ctrl` combinations need on Windows.
+    if let Err(e) = shell_exec::reclaim_key_reporting(&mut stdout()) {
+        tracing::warn!("failed to restore key reporting at startup: {e}");
+    }
 
     let backend = CrosstermBackend::new(stdout());
     // expect: terminal init is a genuinely unrecoverable startup failure,

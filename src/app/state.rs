@@ -208,13 +208,23 @@ pub struct PreviewSlot {
     /// `[preview] max_lines`. The renderer marks such a preview so the pane
     /// never silently claims to show a whole file.
     pub truncated: bool,
-    /// Whether the last frame drew an inline image.
-    ///
-    /// Written by the renderer, for the renderer. An inline image is placed by
-    /// the terminal itself rather than by ratatui, so no cell diff can erase it;
-    /// the frame that stops showing one has to clear the screen, and this is how
-    /// it knows. Everything else relies on the ordinary diff.
-    pub drew_image: bool,
+}
+
+/// What the renderer remembers of the screen between frames.
+///
+/// Written by the renderer, for the renderer. An inline image is placed by the
+/// terminal itself rather than by ratatui, so no cell diff can erase it, and the
+/// cells it reserves are never repainted. When an image moves or goes, the panes
+/// it touched are erased; to erase them without clearing the whole screen, the
+/// renderer needs to know what the rest of the screen holds, which ratatui keeps
+/// to itself.
+#[derive(Debug, Clone, Default)]
+pub struct ScreenMemory {
+    /// The preview pane the last frame drew an image into, or `None`.
+    pub image_pane: Option<ratatui::layout::Rect>,
+    /// The last frame as drawn, with image sequences blanked so keeping it costs
+    /// no more than the text. `None` until the first frame.
+    pub last_frame: Option<ratatui::buffer::Buffer>,
 }
 
 /// Number of lines a page scroll leaves on screen for continuity.
@@ -452,6 +462,9 @@ pub struct AppState {
     /// panel fits, since only the renderer knows the screen's size. `u16::MAX`
     /// until the first frame.
     pub file_area_rows: u16,
+    /// What the renderer remembers of the screen between frames, so it can erase
+    /// an inline image without clearing everything else.
+    pub screen: ScreenMemory,
     /// Current interaction mode.
     pub mode: Mode,
     /// Navigation history for `u`/`Ctrl-r` back/forward.
@@ -611,6 +624,7 @@ impl AppState {
             selected: 0,
             nav_scroll: None,
             file_area_rows: u16::MAX,
+            screen: ScreenMemory::default(),
             mode: Mode::default(),
             history: NavigationHistory::new(),
             filter: None,
@@ -1144,6 +1158,23 @@ impl AppState {
         let saved = self.selected;
         self.load_dir(&self.cwd.clone())?;
         self.restore_selection(anchor.as_deref(), saved);
+        self.dirty = true;
+        Ok(())
+    }
+
+    /// Reloads the listing like [`Self::refresh`], but selects `path` rather than
+    /// the entry selected before, for an action that gave that entry a new name.
+    ///
+    /// Falls back to the current row when `path` is not listed, as when it is
+    /// hidden and hidden files are not shown.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StateError`] if the directory can no longer be read.
+    pub fn refresh_onto(&mut self, path: &Path) -> Result<(), StateError> {
+        let saved = self.selected;
+        self.load_dir(&self.cwd.clone())?;
+        self.restore_selection(Some(path), saved);
         self.dirty = true;
         Ok(())
     }

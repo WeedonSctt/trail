@@ -452,7 +452,7 @@ pub struct ImagePreview {
     /// The cells an image reserves are never repainted by ratatui, yet the
     /// picture may not reach all of them: Trail assumes a cell size, and where
     /// the real cells are larger the image stops short. Whatever the screen held
-    /// in that gap therefore stays visible. `ui::render` clears the screen when
+    /// in that gap therefore stays visible. `ui::render` erases the panes it touched when
     /// this differs from the pane about to be drawn, which is the only moment
     /// such leftovers can appear.
     pub placed_at: Option<Rect>,

@@ -101,6 +101,18 @@ the commits said rather than what the users saw.
   `general.exit_summary` was saved.
 - `:term close` could close the wrong shell, if the one it asked about ended by itself before
   you answered.
+- **`Ctrl` combinations keep working after a `!` command on Windows.** A program run with
+  `!`, such as Claude Code, could switch off the key reporting `Ctrl+.` needs, and from then
+  on `Ctrl+.` toggled hidden files instead of opening the terminal panel, in that terminal tab
+  until it was closed, even in a newly started Trail. Trail now turns it back on when it
+  starts and after every external command.
+- **Image previews no longer make the whole screen flash.** With an image showing, `.`, `R`,
+  sorting, switching tabs and opening the terminal or tab panel blanked and repainted
+  everything. Only the preview is erased now; the file list and status bar stay put.
+- **A crash returning from a `!` command** (`index outside of buffer`), when the terminal's
+  size changed while the command ran. The layout now always matches the frame it draws into.
+- **`:rename` keeps the cursor on the renamed entry.** It stayed on the same row, so after a
+  rename that sorted the entry elsewhere it pointed at another file.
 
 ## [1.15.1] - 2026-12-12
 
