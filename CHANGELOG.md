@@ -31,11 +31,11 @@ the commits said rather than what the users saw.
 
 ### Fixed
 
-- **`Ctrl` combinations keep working after a `!` command on Windows.** A program run with
-  `!`, such as Claude Code, could switch off the key reporting `Ctrl+.` needs, and from then
-  on `Ctrl+.` toggled hidden files instead of opening the terminal panel, in that terminal tab
-  until it was closed, even in a newly started Trail. Trail now turns it back on when it
-  starts and after every external command.
+- **`Ctrl+F` and `Ctrl+B` keep working after a `!` command on Windows.** A program run with
+  `!`, such as Claude Code, could leave the terminal's key reporting changed, so these keys
+  stopped working in that terminal tab until it was closed, even in a newly started Trail.
+  Trail now resets it when it starts and after every external command. `Ctrl+.` can still
+  arrive as a plain `.` (toggling hidden files) after such a program; that is not fixed yet.
 - **Image previews no longer make the whole screen flash.** With an image showing, `.`, `R`,
   sorting, switching tabs and opening the terminal or tab panel blanked and repainted
   everything. Only the preview is erased now; the file list and status bar stay put.
