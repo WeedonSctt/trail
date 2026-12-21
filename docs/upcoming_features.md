@@ -105,11 +105,11 @@ test itself).
 | 27 | A result block after a `!` command, with `r` to run it again | `[trail] press Enter to return…` gives no result, and runs merge together on the screen | **done** — v1.13.0; §2.25 |
 | 28 | A session summary printed when Trail exits | nothing says what a session did, or warns about what it left behind: busy shells, unused marks, a copy still running | **done** — v1.15.0, `[general] exit_summary`; §2.26 |
 | 29 | A progress bar for copies and moves: files left, percentage, bytes | `copying 3/10` counts entries, so one large file looks frozen and there is no idea of how much is left | **done** — v1.15.0; §2.27 |
-| 30 | `Ctrl` combinations stop working after a `!` command, on Windows | `Ctrl+.` arrives as `.`, until a new terminal tab is opened | **planned** — §2.28.1 |
-| 31 | The whole screen flashes around image previews | `.`, `R`, the terminal panel, the tab panel, switching tabs and sorting blank and redraw everything | **planned** — §2.28.2 |
-| 32 | A crash when the layout and the frame disagree on the terminal size | `index outside of buffer` on return from a `!` command | **planned** — §2.28.3 |
-| 33 | `:rename` leaves the cursor on the old row | the cursor may point at another file afterwards | **planned** — §2.28.4, with §2.29 |
-| 34 | A `!` command can blank the terminal tab title in WezTerm | the title does not come back | **planned** — §2.28.5 |
+| 30 | `Ctrl` combinations stop working after a `!` command, on Windows | `Ctrl+.` arrives as `.`, until a new terminal tab is opened | **fixed on `main`, unreleased** — awaiting the maintainer's test in WezTerm; §2.28.1 |
+| 31 | The whole screen flashes around image previews | `.`, `R`, the terminal panel, the tab panel, switching tabs and sorting blank and redraw everything | **fixed on `main`, unreleased** — only the preview is erased; awaiting the maintainer's test in WezTerm; §2.28.2 |
+| 32 | A crash when the layout and the frame disagree on the terminal size | `index outside of buffer` on return from a `!` command | **fixed on `main`, unreleased** — §2.28.3 |
+| 33 | `:rename` leaves the cursor on the old row | the cursor may point at another file afterwards | **fixed on `main`, unreleased** — §2.28.4 |
+| 34 | A `!` command can blank the terminal tab title in WezTerm | the title does not come back | **planned** — needs reproducing in WezTerm first; §2.28.5 |
 | 35 | A tiny image is drawn outside the preview panel | a few-pixel image lands in the bottom-right corner | **planned** — cause not found yet; §2.28.6 |
 | 36 | Preview lines shift sideways after a combining accent | text after `моло́ко́` is drawn in the wrong columns, into the left panel | **planned** — §2.28.7 |
 | 37 | `:rename` keeps the extension unless a new one is given, with `\.` for a plain dot | renaming means retyping the extension | **planned** — §2.29 |
@@ -1471,6 +1471,12 @@ observed. The image itself flashing is acceptable; the interface flashing is the
 instead of clearing the screen; and keep the old image up until the new one is ready rather
 than drawing an empty `Loading` frame.
 
+**Done (first half), 2026-12-21.** `ui::render` erases only the preview panes an image left
+or arrived in (`EL` from the pane's left edge, since the preview is the rightmost pane), and
+hands ratatui its own copy of the last frame with those cells blanked to diff against, so
+everything outside them is left alone. The preview itself still blanks briefly, which the
+maintainer accepted. Keeping the old image up during `Loading` was not done.
+
 #### 2.28.3 `index outside of buffer` (cause found, trigger not)
 
 The panes are laid out from one `terminal.size()` before `terminal.draw()`, and the buffer
@@ -1489,6 +1495,11 @@ path is gone, so it falls back to the old row. `fs_ops::rename` already returns 
 path; select it after the reload. Built together with §2.29.
 
 #### 2.28.5 The tab title blanked by `!` (narrowed, not reproduced)
+
+Not built: the fix below rests on how ConPTY forwards titles, which cannot be checked here,
+and writing two titles back to back may be coalesced by ConPTY into the same dropped one.
+It needs a reproduction in the maintainer's WezTerm first.
+
 
 Trail forgets its title after a `!` command and writes it again on the next frame, which is
 correct. The blank comes from the child (an inner Trail blanks the title on exit). ConPTY

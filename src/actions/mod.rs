@@ -1269,10 +1269,12 @@ fn execute_parsed_command(cmd: ParsedCommand, state: &mut AppState) -> Result<()
         ParsedCommand::Rename(new_name) => {
             if let Some(entry) = state.selected_entry().cloned() {
                 match fs_ops::rename(&entry.path, &new_name) {
-                    Ok(_) => {
+                    Ok(renamed) => {
                         state.stats.renamed += 1;
                         state.clear_notice();
-                        state.refresh()?;
+                        // The old path is gone, so a plain refresh would keep
+                        // the row and land on whichever entry now sorts there.
+                        state.refresh_onto(&renamed)?;
                     }
                     Err(e) => {
                         state.set_error(format!("rename: {e}"));

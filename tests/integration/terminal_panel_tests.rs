@@ -296,3 +296,104 @@ fn closing_the_panel_leaves_nothing_of_it_around_an_image() {
 
     graphics::configure("auto", graphics::AUTO_CELL_SIZE);
 }
+
+/// Delegates to a [`TestBackend`] and counts whole-screen clears, which are what
+/// flashed the file list and status bar whenever an image moved or went away.
+struct ClearCounter {
+    inner: TestBackend,
+    full_clears: usize,
+}
+
+impl ratatui::backend::Backend for ClearCounter {
+    fn draw<'a, I>(&mut self, content: I) -> std::io::Result<()>
+    where
+        I: Iterator<Item = (u16, u16, &'a ratatui::buffer::Cell)>,
+    {
+        self.inner.draw(content)
+    }
+    fn hide_cursor(&mut self) -> std::io::Result<()> {
+        self.inner.hide_cursor()
+    }
+    fn show_cursor(&mut self) -> std::io::Result<()> {
+        self.inner.show_cursor()
+    }
+    fn get_cursor_position(&mut self) -> std::io::Result<ratatui::layout::Position> {
+        self.inner.get_cursor_position()
+    }
+    fn set_cursor_position<P: Into<ratatui::layout::Position>>(
+        &mut self,
+        position: P,
+    ) -> std::io::Result<()> {
+        self.inner.set_cursor_position(position)
+    }
+    fn clear(&mut self) -> std::io::Result<()> {
+        self.full_clears += 1;
+        self.inner.clear()
+    }
+    fn clear_region(&mut self, clear_type: ratatui::backend::ClearType) -> std::io::Result<()> {
+        if clear_type == ratatui::backend::ClearType::All {
+            self.full_clears += 1;
+        }
+        self.inner.clear_region(clear_type)
+    }
+    fn size(&self) -> std::io::Result<ratatui::layout::Size> {
+        self.inner.size()
+    }
+    fn window_size(&mut self) -> std::io::Result<ratatui::backend::WindowSize> {
+        self.inner.window_size()
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.inner.flush()
+    }
+}
+
+/// Opening the panel moves the image, and replacing the image with text removes
+/// it. Both erase only the preview: the file list and the status bar are never
+/// cleared, and nothing of the image or the panel is left behind.
+#[test]
+fn an_image_moving_or_going_never_clears_the_whole_screen() {
+    use trail::preview::graphics::{self, ImagePreview};
+    use trail::preview::provider::PreviewContent;
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut state = state_with_shell_profile(dir.path());
+    let backend = ClearCounter {
+        inner: TestBackend::new(WIDTH, HEIGHT),
+        full_clears: 0,
+    };
+    let mut terminal = Terminal::new(backend).unwrap();
+
+    let _guard = crate::graphics_lock();
+    graphics::configure("iterm2", (7, 14));
+    let source = image::RgbImage::from_pixel(400, 400, image::Rgb([200, 30, 30])).into();
+    state.preview.content = PreviewContent::Image(ImagePreview::new(
+        graphics::build(source).unwrap(),
+        String::new(),
+    ));
+    trail::ui::render(&mut terminal, &mut state).unwrap();
+    let first_frame_clears = terminal.backend().full_clears;
+
+    terminal::handle_key(&mut state, &toggle());
+    trail::ui::render(&mut terminal, &mut state).unwrap();
+    terminal::handle_key(&mut state, &toggle());
+    trail::ui::render(&mut terminal, &mut state).unwrap();
+    state.preview.content = PreviewContent::Text(vec!["plain text".to_owned()]);
+    trail::ui::render(&mut terminal, &mut state).unwrap();
+    graphics::configure("auto", graphics::AUTO_CELL_SIZE);
+
+    assert_eq!(
+        terminal.backend().full_clears,
+        first_frame_clears,
+        "an image moving or going cleared the whole screen"
+    );
+    let buf = terminal.backend().inner.buffer();
+    let screen: String = (0..HEIGHT)
+        .flat_map(|y| (0..WIDTH).map(move |x| (x, y)))
+        .map(|(x, y)| buf[(x, y)].symbol())
+        .collect();
+    assert!(screen.contains("plain text"), "the text preview is drawn");
+    assert!(
+        !screen.contains('\x1b') && !screen.contains('\u{250c}'),
+        "the image or the panel was left on screen"
+    );
+}

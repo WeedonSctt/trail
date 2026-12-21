@@ -1599,3 +1599,19 @@ fn the_sort_command_reorders_the_listing() {
         vec!["sub", "big.md", "mid.rs", "small.txt"]
     );
 }
+
+/// The renamed entry sorts somewhere else; the cursor goes with it rather than
+/// staying on the row, where another file now sits.
+#[test]
+fn rename_keeps_the_cursor_on_the_renamed_entry() {
+    let dir = tempfile::tempdir().unwrap();
+    for name in ["a.txt", "b.txt", "c.txt"] {
+        std::fs::write(dir.path().join(name), b"").unwrap();
+    }
+    let mut state = AppState::new(dir.path().to_owned()).unwrap();
+    assert_eq!(state.selected_entry().unwrap().file_name, "a.txt");
+
+    run_command(&mut state, "rename z.txt");
+
+    assert_eq!(state.selected_entry().unwrap().file_name, "z.txt");
+}
