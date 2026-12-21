@@ -58,7 +58,13 @@ the command. The design was settled with the maintainer before this entry was wr
 Item 28 is a short summary printed to the shell when Trail exits; on 2026-11-13 the
 maintainer chose its four levels and its fields, and §2.26 records them. Item 29 came up
 while discussing it: copies and moves should show how much is left, not only how many
-entries are done. Both are built and waiting on the maintainer's hand test before they ship.
+entries are done. Both shipped in v1.15.0.
+
+**Ninth round (2026-12-21, items 30–40).** Field notes from several weeks, triaged against
+v1.15.1. Seven bugs (30–36), whose causes an investigation pass traced in the code before
+any fix was written (§2.28), and four feature requests (37–40), each settled with the
+maintainer point by point (§2.29–§2.32). The bugs go first, in the order of the table.
+Item 40 waits on the status bar's normal layout, which is discussed after the bugs.
 
 Status values: **planned** (agreed, not started), **in progress**, **done** (shipped,
 kept here for provenance), **deferred** (needs a decision or a terminal Trail cannot
@@ -99,6 +105,17 @@ test itself).
 | 27 | A result block after a `!` command, with `r` to run it again | `[trail] press Enter to return…` gives no result, and runs merge together on the screen | **done** — v1.13.0; §2.25 |
 | 28 | A session summary printed when Trail exits | nothing says what a session did, or warns about what it left behind: busy shells, unused marks, a copy still running | **done** — v1.15.0, `[general] exit_summary`; §2.26 |
 | 29 | A progress bar for copies and moves: files left, percentage, bytes | `copying 3/10` counts entries, so one large file looks frozen and there is no idea of how much is left | **done** — v1.15.0; §2.27 |
+| 30 | `Ctrl` combinations stop working after a `!` command, on Windows | `Ctrl+.` arrives as `.`, until a new terminal tab is opened | **planned** — §2.28.1 |
+| 31 | The whole screen flashes around image previews | `.`, `R`, the terminal panel, the tab panel, switching tabs and sorting blank and redraw everything | **planned** — §2.28.2 |
+| 32 | A crash when the layout and the frame disagree on the terminal size | `index outside of buffer` on return from a `!` command | **planned** — §2.28.3 |
+| 33 | `:rename` leaves the cursor on the old row | the cursor may point at another file afterwards | **planned** — §2.28.4, with §2.29 |
+| 34 | A `!` command can blank the terminal tab title in WezTerm | the title does not come back | **planned** — §2.28.5 |
+| 35 | A tiny image is drawn outside the preview panel | a few-pixel image lands in the bottom-right corner | **planned** — cause not found yet; §2.28.6 |
+| 36 | Preview lines shift sideways after a combining accent | text after `моло́ко́` is drawn in the wrong columns, into the left panel | **planned** — §2.28.7 |
+| 37 | `:rename` keeps the extension unless a new one is given, with `\.` for a plain dot | renaming means retyping the extension | **planned** — §2.29 |
+| 38 | Deleting runs in the background, with progress and a clearer prompt | Trail freezes during a large delete, with no sign it is working | **planned** — §2.30 |
+| 39 | A clipboard inside Trail where there is no system clipboard | `ya`/`yn`/`yc` fail without a desktop | **planned** — §2.31 |
+| 40 | A git view in the status bar, toggled with `gi` | nothing says who last touched a file, when, or why | **planned** — waits on the status bar's normal layout; §2.32 |
 
 ---
 
@@ -1418,6 +1435,151 @@ gives a natural place to stop a copy cleanly later.
 
 How fast it feels on a real large copy, a USB drive or a network share, and how the bar
 looks in the maintainer's terminal.
+
+### 2.28 Seven bugs from the field notes
+
+Traced on 2026-12-21 by reading the code at v1.15.1 and the screenshots in `screenshots/`;
+nothing was built for the trace. Each entry says how sure the cause is.
+
+#### 2.28.1 `Ctrl` combinations lost after a `!` command (confirmed)
+
+On Windows, Trail sees `Ctrl+.` only because the terminal sends full key events through
+ConPTY's win32-input-mode (`CSI ?9001h`); without it `Ctrl+.` arrives as a plain `.`
+(`docs/terminal_panel.md` already notes the dependency). Trail never sets the mode itself.
+A program run with `!` can switch it off on exit (Claude Code's binary carries `?9001l`
+and the kitty keyboard pops), and it stays off for the whole terminal tab, so even a fresh
+Trail started in that tab is affected. The maintainer confirmed it: `Ctrl+.` works in a new
+tab, fails after running and exiting `claude`. `Ctrl+F`/`Ctrl+B` failing at times fits
+kitty keyboard flags left set by a child; plausible, not proven.
+
+**Fix.** On Windows, send `CSI ?9001h` when Trail starts and again after every external
+command returns (`run_external`, `src/main.rs`), and reset any kitty keyboard flags at the
+same points. Needs the maintainer's WezTerm to verify.
+
+#### 2.28.2 The flash around image previews (cause found)
+
+The v1.12.2 fix for stray image pixels calls `terminal.clear()` (`src/ui/mod.rs`) whenever
+the image moved or disappeared: the whole screen is blanked and every cell redrawn. A new
+image has no recorded placement, so it always counts as moved, and the `Loading` frame shown
+while a preview decodes has no image, so most actions clear twice. That covers the whole
+list the maintainer gave: `.` and `R` rebuild the preview; the terminal panel and the tab
+panel shrink the preview pane; switching tabs rebuilds it; and a sort clears only when the
+selected index changes, because only then is the preview rebuilt, which is exactly what was
+observed. The image itself flashing is acceptable; the interface flashing is the bug.
+
+**Fix.** Erase only the old image's rectangle and make ratatui resend just those cells,
+instead of clearing the screen; and keep the old image up until the new one is ready rather
+than drawing an empty `Loading` frame.
+
+#### 2.28.3 `index outside of buffer` (cause found, trigger not)
+
+The panes are laid out from one `terminal.size()` before `terminal.draw()`, and the buffer
+is sized by a second query inside it. If the size changed between the two, the layout
+writes past the buffer: the reported panic, `(0, 52)` on a 48-row buffer, is the status
+bar's first cell on a 53-row layout, after returning from a `!claude` left at the result
+block for eight hours. Why the size changed is not known; the fix does not depend on it.
+
+**Fix.** Compute the layout inside the draw closure from `frame.area()`, which always
+matches the buffer. Only the image-clear decision needs to stay before the draw.
+
+#### 2.28.4 The cursor after `:rename` (cause found)
+
+`ParsedCommand::Rename` calls `state.refresh()`, which keeps the selection by path; the old
+path is gone, so it falls back to the old row. `fs_ops::rename` already returns the new
+path; select it after the reload. Built together with §2.29.
+
+#### 2.28.5 The tab title blanked by `!` (narrowed, not reproduced)
+
+Trail forgets its title after a `!` command and writes it again on the next frame, which is
+correct. The blank comes from the child (an inner Trail blanks the title on exit). ConPTY
+passes a title on only when its own copy changes, so if its copy and WezTerm's have drifted
+apart, Trail's identical rewrite is dropped, which would explain "sometimes".
+
+**Fix.** After an external command, write a different title and then the real one, so
+ConPTY always sees a change. Needs testing in the maintainer's WezTerm.
+
+#### 2.28.6 A tiny image drawn outside the preview (not explained)
+
+`screenshots/tiny_image_issue.png`: a 16×16 image (3×2 cells) is drawn at the last cell of
+the status bar, where the cursor rests at the end of a frame, so its escape sequence took
+effect at the cursor rather than its own cell. Nothing found in ratatui-image's iTerm2
+encoder or ratatui's draw loop treats a small image differently, and the large-image
+screenshot shows a small white block in the same corner, so every image may be affected.
+
+**Next step.** Capture the bytes of that frame and compare WezTerm through ConPTY with
+WezTerm without it.
+
+#### 2.28.7 Lines shift after a combining accent (cause likely)
+
+`screenshots/unknown_issue.png`: after a line containing U+0301 (`моло́ко́`), the preview's
+following text is drawn in the wrong columns, into the left panel. Ratatui and the terminal
+disagree on the width of the combined character. Not reported in the notes; found while
+reading the screenshots. Fix to be designed: likely normalise or strip zero-width combining
+marks in the preview text, or make ratatui's width agree with the terminal's.
+
+### 2.29 `:rename` keeps the extension
+
+Settled with the maintainer on 2026-12-21.
+
+| Typed, on `notes.txt` | Result | Rule |
+|---|---|---|
+| `:rename foo` | `foo.txt` | no extension given, so the old one is kept |
+| `:rename foo.md` | `foo.md` | the last unescaped dot starts the new extension |
+| `:rename foo.` | `foo` | a dot with nothing after it removes the extension |
+| `:rename v1\.2` | `v1.2.txt` | `\.` is a plain dot, so no extension was given |
+| `:rename a\\b` | `a\b.txt` | `\\` is one backslash (Linux and macOS) |
+| `:rename backup\.10\05\2026` | `backup.10\05\2026.txt` | any other `\` is kept as it is |
+
+- The extension is only the last part: `backup.tar.gz` with `:rename old` gives `old.gz`.
+- Only the last unescaped dot decides anything; earlier dots are plain already.
+- Dot-files such as `.bashrc` count as having no extension.
+- Folders are renamed as typed, with no extension logic; `\.` and `\\` still apply.
+- Windows: a backslash left in the final name is an error, since Windows forbids it. A
+  trailing dot is dropped by Windows anyway, so `foo.` behaves the same everywhere; on Linux
+  and macOS a name really ending in a dot is written `foo\.`.
+- Today `:rename` refuses every `\`, so no name anyone can type today changes meaning
+  through the escapes. `:rename foo` on `notes.txt` does change, from `foo` to `foo.txt`:
+  the release notes must say so plainly.
+- The cursor follows the renamed entry (§2.28.4).
+
+### 2.30 Deleting in the background
+
+Settled 2026-12-21. Delete runs `fs_ops::delete` on the UI thread today, which is why a
+large delete freezes Trail, and is against invariant 1.
+
+- The confirmation says what to press: `delete 3 000 items? y / n`.
+- The delete runs on the worker pool and reports progress in the status bar, like copies
+  (§2.27): `deleting ▕███░░▏ 1 200 / 3 000`.
+- Quitting waits for it and says so, as it does for copies.
+
+### 2.31 A clipboard inside Trail
+
+Settled 2026-12-21. `ya`, `yr`, `yn` and `yc` use only the system clipboard (`arboard`),
+and fail where there is none.
+
+- Order: the system clipboard; else the terminal's clipboard (OSC 52, which works over SSH
+  and without a desktop in terminals that support it, WezTerm among them); else a clipboard
+  inside Trail, with the message `copied (Trail only — no system clipboard)`.
+- `Ctrl-v` pastes it everywhere Trail takes text: the `:` command line, search, and the
+  terminal panel. The terminal panel takes `Ctrl-v` over only when there is no system
+  clipboard, since the shell otherwise owns it.
+
+### 2.32 A git view in the status bar
+
+Settled 2026-12-21. Waits on the status bar's normal layout, to be discussed after the
+bugs.
+
+- `gi` toggles it. It stays on while moving, updating for each entry, until `gi` again or
+  `Esc`. It replaces everything in the status bar except Trail's mode. Outside a
+  repository it shows `not a git repository`.
+- What it shows, in priority order; as the bar narrows, the lowest goes first:
+  1. the entry's state, the branch, and whether the repository is clean or has changes
+  2. the last commit that touched the entry, as a 7-character hash
+  3. how long ago, e.g. `3d ago`
+  4. the author, dropped whole
+  5. the first line of the commit message, shortened with `…` before it is dropped
+- For a folder, the last commit that touched anything inside it.
+- Computed by the git worker and cached, so moving never waits on git (invariant 1).
 
 ---
 
