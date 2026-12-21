@@ -105,10 +105,10 @@ test itself).
 | 27 | A result block after a `!` command, with `r` to run it again | `[trail] press Enter to return…` gives no result, and runs merge together on the screen | **done** — v1.13.0; §2.25 |
 | 28 | A session summary printed when Trail exits | nothing says what a session did, or warns about what it left behind: busy shells, unused marks, a copy still running | **done** — v1.15.0, `[general] exit_summary`; §2.26 |
 | 29 | A progress bar for copies and moves: files left, percentage, bytes | `copying 3/10` counts entries, so one large file looks frozen and there is no idea of how much is left | **done** — v1.15.0; §2.27 |
-| 30 | `Ctrl` combinations stop working after a `!` command, on Windows | `Ctrl+.` arrives as `.`, until a new terminal tab is opened | **fixed on `main`, unreleased** — awaiting the maintainer's test in WezTerm; §2.28.1 |
-| 31 | The whole screen flashes around image previews | `.`, `R`, the terminal panel, the tab panel, switching tabs and sorting blank and redraw everything | **fixed on `main`, unreleased** — only the preview is erased; awaiting the maintainer's test in WezTerm; §2.28.2 |
-| 32 | A crash when the layout and the frame disagree on the terminal size | `index outside of buffer` on return from a `!` command | **fixed on `main`, unreleased** — §2.28.3 |
-| 33 | `:rename` leaves the cursor on the old row | the cursor may point at another file afterwards | **fixed on `main`, unreleased** — §2.28.4 |
+| 30 | `Ctrl` combinations stop working after a `!` command, on Windows | `Ctrl+.` arrives as `.`, until a new terminal tab is opened | **half fixed on `main`, unreleased** — `Ctrl+F`/`Ctrl+B` work again, `Ctrl+.` still arrives as `.` (tested in WezTerm); §2.28.1 |
+| 31 | The whole screen flashes around image previews | `.`, `R`, the terminal panel, the tab panel, switching tabs and sorting blank and redraw everything | **fixed on `main`, unreleased** — only the preview is erased; confirmed in WezTerm; §2.28.2 |
+| 32 | A crash when the layout and the frame disagree on the terminal size | `index outside of buffer` on return from a `!` command | **fixed on `main`, unreleased** — confirmed in WezTerm; §2.28.3 |
+| 33 | `:rename` leaves the cursor on the old row | the cursor may point at another file afterwards | **fixed on `main`, unreleased** — confirmed in WezTerm; §2.28.4 |
 | 34 | A `!` command can blank the terminal tab title in WezTerm | the title does not come back | **planned** — needs reproducing in WezTerm first; §2.28.5 |
 | 35 | A tiny image is drawn outside the preview panel | a few-pixel image lands in the bottom-right corner | **planned** — cause not found yet; §2.28.6 |
 | 36 | Preview lines shift sideways after a combining accent | text after `моло́ко́` is drawn in the wrong columns, into the left panel | **planned** — §2.28.7 |
@@ -1464,6 +1464,14 @@ kitty keyboard flags left set by a child; plausible, not proven.
 command returns (`run_external`, `src/main.rs`), and reset any kitty keyboard flags at the
 same points. Needs the maintainer's WezTerm to verify.
 
+**Tested 2026-12-21: half fixed.** In the maintainer's WezTerm, after `claude`, `Ctrl+F` and
+`Ctrl+B` work again (the kitty reset reached the terminal), but `Ctrl+.` still arrives as
+`.`. Likely reason, not proven: Trail's output passes through Windows' console layer
+(ConPTY) before it reaches WezTerm, and that layer understands `?9001h` itself, so it keeps
+it rather than passing it on. Next step: WezTerm's `debug_key_events = true` shows how it
+encodes `Ctrl+.` in a fresh tab and after `claude`, which tells whether win32-input-mode is
+really off and what switched it off.
+
 #### 2.28.2 The flash around image previews (cause found)
 
 The v1.12.2 fix for stray image pixels calls `terminal.clear()` (`src/ui/mod.rs`) whenever
@@ -1525,8 +1533,14 @@ effect at the cursor rather than its own cell. Nothing found in ratatui-image's 
 encoder or ratatui's draw loop treats a small image differently, and the large-image
 screenshot shows a small white block in the same corner, so every image may be affected.
 
-**Next step.** Capture the bytes of that frame and compare WezTerm through ConPTY with
-WezTerm without it.
+**Still seen 2026-12-21**, after the flash fix. Leading theory: ConPTY redraws text from
+its own copy of the screen, but passes an image sequence it does not understand straight
+through, at whatever spot its own output's cursor is on, which after a frame is the bottom
+right. That would explain why the image sometimes lands there instead of in the preview.
+
+**Next step.** Compare WezTerm through ConPTY with WezTerm without it: run Trail on the Arch
+laptop over `wezterm ssh`, which bypasses ConPTY. If the stray image never appears there,
+ConPTY is the cause.
 
 #### 2.28.7 Lines shift after a combining accent (cause likely)
 
