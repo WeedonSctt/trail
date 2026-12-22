@@ -29,13 +29,18 @@ the commits said rather than what the users saw.
 
 ## [Unreleased]
 
+## [1.15.2] - 2026-12-22
+
 ### Fixed
 
 - **`Ctrl+F` and `Ctrl+B` keep working after a `!` command on Windows.** A program run with
   `!`, such as Claude Code, could leave the terminal's key reporting changed, so these keys
   stopped working in that terminal tab until it was closed, even in a newly started Trail.
-  Trail now resets it when it starts and after every external command. `Ctrl+.` can still
-  arrive as a plain `.` (toggling hidden files) after such a program; that is not fixed yet.
+  Trail now resets it when it starts and after every external command. In WezTerm on
+  Windows, `Ctrl+.` can still arrive as a plain `.` after programs such as `fzf` or Claude
+  Code. That comes from the older console layer WezTerm ships (`conpty.dll` and
+  `OpenConsole.exe` in its install folder); renaming those two files makes WezTerm use the
+  one built into Windows, which does not have the problem.
 - **`Ctrl+C` in a `!` command no longer closes Trail too.** Stopping a server or a
   `ping` started with `!` ended Trail along with it. Now only the command stops. On Linux
   and macOS, Trail also no longer exits on `kill -INT`; `kill` (`SIGTERM`) still ends it.
@@ -406,7 +411,8 @@ the commits said rather than what the users saw.
   itself, and gives up its room to the directory name on a panel too narrow for
   both.
 
-[Unreleased]: https://github.com/WeedonSctt/trail/compare/v1.15.1...HEAD
+[Unreleased]: https://github.com/WeedonSctt/trail/compare/v1.15.2...HEAD
+[1.15.2]: https://github.com/WeedonSctt/trail/compare/v1.15.1...v1.15.2
 [1.15.1]: https://github.com/WeedonSctt/trail/compare/v1.15.0...v1.15.1
 [1.15.0]: https://github.com/WeedonSctt/trail/compare/v1.14.1...v1.15.0
 [1.14.1]: https://github.com/WeedonSctt/trail/compare/v1.14.0...v1.14.1
