@@ -1508,7 +1508,8 @@ checks that no erase touches the preview's top border row.
 The maintainer's test then showed part of the right border still blinking: each row was
 erased to the end of the line (`EL`), which takes in the border. Each row is now erased
 across exactly the image's width (`ECH`, through `ui::EraseCells`), and the test checks the
-right border column too. ECH through ConPTY removing the image as EL did is untested.
+right border column too. Confirmed by the maintainer in WezTerm 2026-12-22: nothing on the
+border blinks and no piece of an old image is left behind.
 
 #### 2.28.3 `index outside of buffer` (cause found, trigger not)
 
@@ -1680,6 +1681,15 @@ prefer it over iTerm2 there too.
 enough in Windows Terminal. Sixel in WezTerm on Windows was tried: nothing is drawn, so
 WezTerm through ConPTY has no protocol that places images correctly, and §2.28.6 has no
 fix on Trail's side there yet.
+
+**Sometimes it lands right, 2026-12-22.** Moving the selector fast through a folder of tiny
+images in WezTerm and stopping suddenly, the maintainer saw a tiny image drawn in its proper
+place in the preview, once, after several tries (screenshot taken). Not reproducible on
+demand. It fits the ordering theory: ConPTY passes the image sequence straight through, and
+whether it arrives before or after ConPTY's own repaint moves the cursor decides where it
+lands. Fast movement changes that timing, so now and then it lands right. If that is it,
+a fix would be to make sure ConPTY has finished repainting before the image is sent, for
+example by sending it in a later, separate write. Not tried yet.
 
 ### 2.35 A starting point for relative paths
 
