@@ -116,6 +116,35 @@ pub fn reclaim_key_reporting(out: &mut impl Write) -> std::io::Result<()> {
 /// Kitty keyboard flags set to none (`CSI = 0 ; 1 u`), then win32-input-mode on.
 const RECLAIM_KEY_REPORTING: &[u8] = b"\x1b[=0;1u\x1b[?9001h";
 
+/// Keeps `Ctrl+C` from closing Trail while a `!` command runs.
+///
+/// A command gets the terminal in cooked mode, and there `Ctrl+C` interrupts every
+/// process attached to it: on Unix, `SIGINT` to the whole foreground process
+/// group; on Windows, `CTRL_C_EVENT` to every process on the console. Trail is one
+/// of them, and without a handler it exited along with the command. This installs
+/// one for the rest of the process's life that only logs. The command still stops,
+/// since a program starts with the default action whatever handler its parent had.
+///
+/// Outside a command Trail's terminal is in raw mode, where `Ctrl+C` is an ordinary
+/// key (`Action::Cancel`) and no interrupt is sent. The one thing this changes
+/// there is `kill -INT` on Unix, which Trail now ignores; `SIGTERM` still ends it.
+///
+/// Must be called from inside the Tokio runtime. If the handler cannot be
+/// installed, Trail runs on as before, and the reason is logged.
+pub fn survive_interrupts() {
+    tokio::spawn(async {
+        loop {
+            match tokio::signal::ctrl_c().await {
+                Ok(()) => tracing::debug!("interrupt ignored: it was meant for a `!` command"),
+                Err(e) => {
+                    tracing::warn!("cannot catch Ctrl+C; it may close Trail during `!`: {e}");
+                    return;
+                }
+            }
+        }
+    });
+}
+
 /// Errors that can arise while running an external process.
 #[derive(Debug, Error)]
 pub enum ShellExecError {

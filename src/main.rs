@@ -252,6 +252,8 @@ async fn run() -> Result<()> {
     if let Err(e) = shell_exec::reclaim_key_reporting(&mut stdout()) {
         tracing::warn!("failed to restore key reporting at startup: {e}");
     }
+    // `Ctrl+C` in a `!` command interrupts Trail too, unless it is caught.
+    shell_exec::survive_interrupts();
 
     let backend = CrosstermBackend::new(stdout());
     // expect: terminal init is a genuinely unrecoverable startup failure,

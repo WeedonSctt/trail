@@ -106,6 +106,9 @@ the commits said rather than what the users saw.
   stopped working in that terminal tab until it was closed, even in a newly started Trail.
   Trail now resets it when it starts and after every external command. `Ctrl+.` can still
   arrive as a plain `.` (toggling hidden files) after such a program; that is not fixed yet.
+- **`Ctrl+C` in a `!` command no longer closes Trail too.** Stopping a server or a
+  `ping` started with `!` ended Trail along with it. Now only the command stops. On Linux
+  and macOS, Trail also no longer exits on `kill -INT`; `kill` (`SIGTERM`) still ends it.
 - **Image previews no longer make the whole screen flash.** With an image showing, `.`, `R`,
   sorting, switching tabs and opening the terminal or tab panel blanked and repainted
   everything. Only the image itself is erased now; the file list, the status bar, and the

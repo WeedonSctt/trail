@@ -116,7 +116,7 @@ test itself).
 | 38 | Deleting runs in the background, with progress and a clearer prompt | Trail freezes during a large delete, with no sign it is working | **planned** — §2.30 |
 | 39 | A clipboard inside Trail where there is no system clipboard | `ya`/`yn`/`yc` fail without a desktop | **planned** — §2.31 |
 | 40 | A git view in the status bar, toggled with `gi` | nothing says who last touched a file, when, or why | **planned** — waits on the status bar's normal layout; §2.32 |
-| 41 | `Ctrl+C` in a `!` command also closes Trail | stopping a server run with `!` ends Trail with it | **planned** — found 2026-12-22; §2.28.8 |
+| 41 | `Ctrl+C` in a `!` command also closes Trail | stopping a server run with `!` ends Trail with it | **fixed on `main`, unreleased** — §2.28.8 |
 | 42 | Sixel stalls the file list on each move | moving through images in Windows Terminal hitches briefly | **planned** — §2.33 |
 | 43 | Sixel chosen by itself in Windows Terminal | images need `:set image_protocol sixel` there | **dropped** — the maintainer uses WezTerm, and `:set image_protocol sixel` covers Windows Terminal; §2.34 |
 | 44 | `:anchor` makes the current folder the base for relative paths | `yr` is always relative to where Trail started | **planned** — per tab by default, `Ctrl+C` unaffected; §2.35 |
@@ -1594,6 +1594,15 @@ terminal, and in that mode `Ctrl+C` interrupts every process in the foreground g
 included, which has no handler and exits. Windows sends `Ctrl+C` to every process on the
 console, so it likely happens there too. Fix: ignore the interrupt in Trail while a `!`
 command runs, and restore it afterwards. Not built yet.
+
+**Done 2026-12-22.** `shell_exec::survive_interrupts`, called at startup, catches the
+interrupt for the whole session through `tokio::signal::ctrl_c` and only logs it. A handler
+cannot be removed again once installed, so it stays for the session rather than only
+during commands; outside a command Trail is in raw mode, where `Ctrl+C` is a key and sends
+no interrupt, so the only other effect is that `kill -INT` no longer ends Trail on Unix.
+The command itself still stops: a child process starts with the default action. No
+automated test: raising a real interrupt inside the shared test process would end every
+test if the handler were not yet in place. Needs the maintainer's test by hand.
 
 #### 2.28.7 Lines shift after a combining accent (cause likely)
 
