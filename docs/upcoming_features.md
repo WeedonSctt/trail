@@ -116,6 +116,7 @@ test itself).
 | 38 | Deleting runs in the background, with progress and a clearer prompt | Trail freezes during a large delete, with no sign it is working | **planned** — §2.30 |
 | 39 | A clipboard inside Trail where there is no system clipboard | `ya`/`yn`/`yc` fail without a desktop | **planned** — §2.31 |
 | 40 | A git view in the status bar, toggled with `gi` | nothing says who last touched a file, when, or why | **planned** — waits on the status bar's normal layout; §2.32 |
+| 41 | `Ctrl+C` in a `!` command also closes Trail | stopping a server run with `!` ends Trail with it | **planned** — found 2026-12-22; §2.28.8 |
 
 ---
 
@@ -1464,6 +1465,16 @@ it rather than passing it on. Next step: WezTerm's `debug_key_events = true` sho
 encodes `Ctrl+.` in a fresh tab and after `claude`, which tells whether win32-input-mode is
 really off and what switched it off.
 
+**WezTerm's log, 2026-12-22: confirmed.** With `debug_key_events`, a working tab logs every
+key as `win32: Encoded input as "\x1b[190;52;0;1;8;1_"` (`Ctrl+.` as a full key event). In
+the broken tab the same press logs `key_down: sending ".", Char('.') CTRL`: WezTerm has
+win32-input-mode off for that pane and sends a bare `.`. The mode is kept per pane, which is
+why a new tab works. A Trail started in the broken pane sent `?9001h` at startup and the pane
+stayed off, so Trail's request does not reach WezTerm (the console layer in between keeps
+it). What switches the pane off in the first place is still unknown: `claude`, or a reset
+sequence it sends on exit. A fix has to make WezTerm turn the mode back on from outside
+ConPTY, or give `Ctrl+.` a second key that needs no special mode.
+
 #### 2.28.2 The flash around image previews (cause found)
 
 The v1.12.2 fix for stray image pixels calls `terminal.clear()` (`src/ui/mod.rs`) whenever
@@ -1533,6 +1544,20 @@ right. That would explain why the image sometimes lands there instead of in the 
 **Next step.** Compare WezTerm through ConPTY with WezTerm without it: run Trail on the Arch
 laptop over `wezterm ssh`, which bypasses ConPTY. If the stray image never appears there,
 ConPTY is the cause.
+
+**First run on the laptop, 2026-12-22: not conclusive.** Over `wezterm ssh` the image
+showed in place, but the status line read `halfblocks`: without ConPTY's environment Trail
+did not detect WezTerm and drew with coloured blocks, not the iTerm2 protocol, so the
+protocol was never tested. Repeat it with `:set image_protocol iterm2`.
+
+#### 2.28.8 `Ctrl+C` in a `!` command closes Trail too (cause likely)
+
+Reported 2026-12-22: on Arch, `!php -S 0.0.0.0:…` stopped with `Ctrl+C` ended the server and
+Trail. While a `!` command runs, Trail leaves raw mode so the command gets a normal
+terminal, and in that mode `Ctrl+C` interrupts every process in the foreground group, Trail
+included, which has no handler and exits. Windows sends `Ctrl+C` to every process on the
+console, so it likely happens there too. Fix: ignore the interrupt in Trail while a `!`
+command runs, and restore it afterwards. Not built yet.
 
 #### 2.28.7 Lines shift after a combining accent (cause likely)
 
