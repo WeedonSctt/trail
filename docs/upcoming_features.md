@@ -117,6 +117,9 @@ test itself).
 | 39 | A clipboard inside Trail where there is no system clipboard | `ya`/`yn`/`yc` fail without a desktop | **planned** — §2.31 |
 | 40 | A git view in the status bar, toggled with `gi` | nothing says who last touched a file, when, or why | **planned** — waits on the status bar's normal layout; §2.32 |
 | 41 | `Ctrl+C` in a `!` command also closes Trail | stopping a server run with `!` ends Trail with it | **planned** — found 2026-12-22; §2.28.8 |
+| 42 | Sixel stalls the file list on each move | moving through images in Windows Terminal hitches briefly | **planned** — §2.33 |
+| 43 | Sixel chosen by itself in Windows Terminal | images need `:set image_protocol sixel` there | **planned** — §2.34 |
+| 44 | `:anchor` makes the current folder the base for relative paths | `yr` is always relative to where Trail started | **planned** — §2.35 |
 
 ---
 
@@ -1643,6 +1646,36 @@ bugs.
   5. the first line of the commit message, shortened with `…` before it is dropped
 - For a folder, the last commit that touched anything inside it.
 - Computed by the git worker and cached, so moving never waits on git (invariant 1).
+
+### 2.33 Sixel freezes the file list for a moment (cause likely)
+
+Reported 2026-12-22 in Windows Terminal with `image_protocol = "sixel"`: images draw
+correctly, only the preview is redrawn, but the file list stalls briefly on every move.
+`ui/preview_panel.rs` draws the image with `StatefulImage` over a resize protocol, which
+scales and encodes the image during the draw, on the UI thread. Sixel's encoding (colour
+quantisation) is the costly one, so each new image holds the frame back, against invariant 1.
+Fix: encode off the UI thread, either with ratatui-image's threaded protocol or by having the
+image worker produce the encoded image for the pane's size.
+
+### 2.34 Pick sixel by itself in Windows Terminal
+
+On Windows both WezTerm's and the system's ConPTY misplace iTerm2 images (§2.28.6), but
+sixel in Windows Terminal 1.25 draws in place. Detection sees no sixel there today, so the
+user has to `:set image_protocol sixel`. Detect Windows Terminal (`WT_SESSION`) and choose
+sixel. Whether sixel also survives ConPTY in WezTerm on Windows is untested; if it does,
+prefer it over iTerm2 there too.
+
+### 2.35 A starting point for relative paths
+
+Proposed by the maintainer 2026-12-22. `yr` copies a path relative to the folder Trail was
+started in (`AppState::launch_dir`). A new command, `:anchor` with no argument, and a
+key make the current folder the starting point instead, so `yr` answers relative to it
+from then on. The status bar shows it while it differs from the launch folder, and
+`:anchor reset` returns to the launch folder. The key is still to choose.
+
+Recommended, awaiting the maintainer's word: it does **not** change where `Ctrl+C` leaves the shell.
+`Ctrl+C` means leave without moving the shell, and an anchor set an hour earlier would
+make it surprising. `q` already leaves the shell wherever Trail is.
 
 ---
 
