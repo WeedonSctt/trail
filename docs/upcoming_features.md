@@ -1565,6 +1565,12 @@ same images draw perfectly. The maintainer also reports that `fzf`, not only `cl
 Terminal uses a newer copy, so the old bundled console layer is the likely shared culprit.
 Test: move those two files out of WezTerm's folder so it uses the system's ConPTY instead.
 
+**Result, 2026-12-22.** With the system's ConPTY, `Ctrl+.` survives `fzf` and `claude` run
+inside Trail, so §2.28.1 is WezTerm's bundled console layer, not Trail. The tiny image still
+lands bottom right (perhaps not on the very first image), so the system's ConPTY has the same
+ordering problem for iTerm2 images. Next: try `sixel` in WezTerm and in Windows Terminal
+(1.25, which draws sixel itself) to see whether any protocol survives ConPTY.
+
 #### 2.28.8 `Ctrl+C` in a `!` command closes Trail too (cause likely)
 
 Reported 2026-12-22: on Arch, `!php -S 0.0.0.0:…` stopped with `Ctrl+C` ended the server and
