@@ -299,13 +299,20 @@ fn closing_the_panel_leaves_nothing_of_it_around_an_image() {
 
 /// Delegates to a [`TestBackend`] and counts whole-screen clears, which are what
 /// flashed the file list and status bar whenever an image moved or went away.
-/// It also records the row of every line erase, to check that only the image's
-/// rows are erased and not the preview's border.
+/// It also records every erase as `(column, row, width)`, to check that only the
+/// image's cells are erased and not the preview's border.
 struct ClearCounter {
     inner: TestBackend,
     full_clears: usize,
-    cursor_row: u16,
-    erased_rows: Vec<u16>,
+    cursor: ratatui::layout::Position,
+    erased: Vec<(u16, u16, u16)>,
+}
+
+impl trail::ui::EraseCells for ClearCounter {
+    fn erase_cells(&mut self, width: u16) -> std::io::Result<()> {
+        self.erased.push((self.cursor.x, self.cursor.y, width));
+        self.inner.erase_cells(width)
+    }
 }
 
 impl ratatui::backend::Backend for ClearCounter {
@@ -329,7 +336,7 @@ impl ratatui::backend::Backend for ClearCounter {
         position: P,
     ) -> std::io::Result<()> {
         let position = position.into();
-        self.cursor_row = position.y;
+        self.cursor = position;
         self.inner.set_cursor_position(position)
     }
     fn clear(&mut self) -> std::io::Result<()> {
@@ -339,9 +346,6 @@ impl ratatui::backend::Backend for ClearCounter {
     fn clear_region(&mut self, clear_type: ratatui::backend::ClearType) -> std::io::Result<()> {
         if clear_type == ratatui::backend::ClearType::All {
             self.full_clears += 1;
-        }
-        if clear_type == ratatui::backend::ClearType::UntilNewLine {
-            self.erased_rows.push(self.cursor_row);
         }
         self.inner.clear_region(clear_type)
     }
@@ -369,8 +373,8 @@ fn an_image_moving_or_going_never_clears_the_whole_screen() {
     let backend = ClearCounter {
         inner: TestBackend::new(WIDTH, HEIGHT),
         full_clears: 0,
-        cursor_row: 0,
-        erased_rows: Vec::new(),
+        cursor: ratatui::layout::Position::default(),
+        erased: Vec::new(),
     };
     let mut terminal = Terminal::new(backend).unwrap();
 
@@ -397,12 +401,17 @@ fn an_image_moving_or_going_never_clears_the_whole_screen() {
         first_frame_clears,
         "an image moving or going cleared the whole screen"
     );
-    // The preview's top border, with its title and version badge, is row 0.
-    let erased = &terminal.backend().erased_rows;
-    assert!(!erased.is_empty(), "the image's rows were erased");
+    // The preview's top border, with its title and version badge, is row 0, and
+    // its right border is the last column, since the preview is the rightmost pane.
+    let erased = &terminal.backend().erased;
+    assert!(!erased.is_empty(), "the image's cells were erased");
     assert!(
-        !erased.contains(&0),
+        erased.iter().all(|&(_, row, _)| row != 0),
         "the preview's top border was erased with the image: {erased:?}"
+    );
+    assert!(
+        erased.iter().all(|&(x, _, width)| x + width < WIDTH),
+        "the preview's right border was erased with the image: {erased:?}"
     );
     let buf = terminal.backend().inner.buffer();
     let screen: String = (0..HEIGHT)

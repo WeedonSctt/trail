@@ -1513,6 +1513,11 @@ would blink too. The erase now covers only `preview_panel::image_area`, inside t
 and above the caption; the border, its titles and the caption are never erased. A test
 checks that no erase touches the preview's top border row.
 
+The maintainer's test then showed part of the right border still blinking: each row was
+erased to the end of the line (`EL`), which takes in the border. Each row is now erased
+across exactly the image's width (`ECH`, through `ui::EraseCells`), and the test checks the
+right border column too. ECH through ConPTY removing the image as EL did is untested.
+
 #### 2.28.3 `index outside of buffer` (cause found, trigger not)
 
 The panes are laid out from one `terminal.size()` before `terminal.draw()`, and the buffer
