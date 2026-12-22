@@ -1558,6 +1558,13 @@ showed in place, but the status line read `halfblocks`: without ConPTY's environ
 did not detect WezTerm and drew with coloured blocks, not the iTerm2 protocol, so the
 protocol was never tested. Repeat it with `:set image_protocol iterm2`.
 
+**Second run, 2026-12-22: ConPTY is the cause.** With `iterm2` forced over `wezterm ssh`, the
+same images draw perfectly. The maintainer also reports that `fzf`, not only `claude`, loses
+`Ctrl+.` (§2.28.1), and that neither problem happens in Windows Terminal. WezTerm
+20240203 ships its own `conpty.dll` and `OpenConsole.exe` from early 2024, while Windows
+Terminal uses a newer copy, so the old bundled console layer is the likely shared culprit.
+Test: move those two files out of WezTerm's folder so it uses the system's ConPTY instead.
+
 #### 2.28.8 `Ctrl+C` in a `!` command closes Trail too (cause likely)
 
 Reported 2026-12-22: on Arch, `!php -S 0.0.0.0:…` stopped with `Ctrl+C` ended the server and
