@@ -38,7 +38,8 @@ the commits said rather than what the users saw.
   arrive as a plain `.` (toggling hidden files) after such a program; that is not fixed yet.
 - **Image previews no longer make the whole screen flash.** With an image showing, `.`, `R`,
   sorting, switching tabs and opening the terminal or tab panel blanked and repainted
-  everything. Only the preview is erased now; the file list and status bar stay put.
+  everything. Only the image itself is erased now; the file list, the status bar, and the
+  preview's border, title, version badge and caption stay put.
 - **A crash returning from a `!` command** (`index outside of buffer`), when the terminal's
   size changed while the command ran. The layout now always matches the frame it draws into.
 - **`:rename` keeps the cursor on the renamed entry.** It stayed on the same row, so after a

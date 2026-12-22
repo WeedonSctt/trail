@@ -149,7 +149,7 @@ pub fn render<B: Backend>(terminal: &mut Terminal<B>, state: &mut AppState) -> i
     // therefore cannot erase. Erasing the panes an image leaves or arrives in is
     // what keeps a placement from sitting under the next preview.
     //
-    // Only those panes. Clearing the whole screen for it, as v1.12.2 did, blanked
+    // Only the image's part of those panes. Clearing the whole screen for it, as v1.12.2 did, blanked
     // and repainted the file list and the status bar too, and that was the flash
     // on `.`, `R`, sorting and opening a panel while an image was showing.
     let size = terminal.size()?;
@@ -217,11 +217,13 @@ pub fn render<B: Backend>(terminal: &mut Terminal<B>, state: &mut AppState) -> i
     Ok(())
 }
 
-/// Erases `panes` from the screen and makes the next draw repaint them, leaving
-/// every other cell as it is.
+/// Erases the image area of each preview pane in `panes` from the screen and makes
+/// the next draw repaint it, leaving every other cell as it is.
 ///
-/// Each pane is erased from its left edge to the end of the line, which for the
-/// preview, the rightmost pane, is the pane itself. The erase has to be a real one
+/// Only [`preview_panel::image_area`] is erased: the pane's border, the titles on
+/// it and the caption stay on screen, so nothing but the image blinks. Each row is
+/// erased from the area's left edge to the end of the line, which for the
+/// preview, the rightmost pane, takes in only its right border. The erase has to be a real one
 /// (`EL`), the same operation a full clear uses, since that is what removes an
 /// image placement; ratatui never writes to the cells an image reserves.
 ///
@@ -241,7 +243,7 @@ fn erase_panes<B: Backend>(
     };
     let backend = terminal.backend_mut();
     for pane in panes {
-        let pane = pane.intersection(area);
+        let pane = preview_panel::image_area(*pane).intersection(area);
         for y in pane.top()..pane.bottom() {
             backend.set_cursor_position(Position { x: pane.x, y })?;
             backend.clear_region(ClearType::UntilNewLine)?;
