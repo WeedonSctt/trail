@@ -3,8 +3,8 @@
 //!
 //! Corresponds to the architecture doc's UI thread rendering responsibility.
 //! `render()` is the single entry point called once per tick when `state.dirty`
-//! is set. The function is generic over `B: Backend` so that tests can pass a
-//! `TestBackend` without a real terminal.
+//! is set. The function is generic over the backend ([`EraseCells`]) so that
+//! tests can pass a `TestBackend` without a real terminal.
 
 pub mod nav_panel;
 mod preview_panel;
@@ -22,11 +22,46 @@ pub fn theme_colour(value: &str) -> ratatui::style::Color {
     theme::parse_color(value)
 }
 
-use ratatui::backend::{Backend, ClearType};
-use ratatui::buffer::Buffer;
+use ratatui::backend::{Backend, CrosstermBackend, TestBackend};
+use ratatui::buffer::{Buffer, Cell};
 use ratatui::layout::{Constraint, Direction, Layout, Position, Rect};
 use ratatui::Terminal;
-use std::io;
+use std::io::{self, Write};
+
+/// A backend that can blank a run of cells in place, which is how an image is
+/// erased without touching the cells beside it.
+///
+/// [`render`] needs it: erasing to the end of the line (`EL`) also blanked the
+/// preview's right border on every image row, which blinked.
+pub trait EraseCells: Backend {
+    /// Blanks `width` cells from the cursor rightwards, leaving the cursor where
+    /// it is: `ECH`. Like `EL`, a real erase, so it removes an image placement.
+    ///
+    /// # Errors
+    /// Whatever writing to the terminal fails with.
+    fn erase_cells(&mut self, width: u16) -> io::Result<()>;
+}
+
+impl<W: Write> EraseCells for CrosstermBackend<W> {
+    fn erase_cells(&mut self, width: u16) -> io::Result<()> {
+        if width == 0 {
+            return Ok(());
+        }
+        write!(self, "\x1b[{width}X")
+    }
+}
+
+/// Blanks the cells in the test buffer, so tests see what a terminal would.
+impl EraseCells for TestBackend {
+    fn erase_cells(&mut self, width: u16) -> io::Result<()> {
+        let Position { x, y } = self.get_cursor_position()?;
+        let blank = Cell::default();
+        let right = x.saturating_add(width).min(self.size()?.width);
+        self.draw((x..right).map(|column| (column, y, &blank)))?;
+        // `draw` moves the cursor along; ECH does not.
+        self.set_cursor_position(Position { x, y })
+    }
+}
 
 use crate::app::mode::Mode;
 use crate::app::state::{AppState, PreviewSlot, ScreenMemory};
@@ -138,12 +173,13 @@ fn image_needs_clear(slot: &mut PreviewSlot, pane: Option<Rect>) -> bool {
 /// is responsible for setting it to `false` after a successful render so
 /// that the invariant is visible at the event-loop level.
 ///
-/// Generic over `B: Backend` so that integration tests can use
-/// `ratatui::backend::TestBackend` without a real terminal.
+/// Generic over the backend so that integration tests can use
+/// `ratatui::backend::TestBackend` without a real terminal; any backend has to
+/// implement [`EraseCells`] as well, to erase an image exactly.
 ///
 /// Takes `state` mutably because an image preview owns encoder state that
 /// `ratatui-image` re-encodes whenever the preview pane changes size.
-pub fn render<B: Backend>(terminal: &mut Terminal<B>, state: &mut AppState) -> io::Result<()> {
+pub fn render<B: EraseCells>(terminal: &mut Terminal<B>, state: &mut AppState) -> io::Result<()> {
     // An inline image is drawn by the *terminal*, not by ratatui: the protocol
     // sequence places a picture that the cell diff knows nothing about and
     // therefore cannot erase. Erasing the panes an image leaves or arrives in is
@@ -221,18 +257,18 @@ pub fn render<B: Backend>(terminal: &mut Terminal<B>, state: &mut AppState) -> i
 /// the next draw repaint it, leaving every other cell as it is.
 ///
 /// Only [`preview_panel::image_area`] is erased: the pane's border, the titles on
-/// it and the caption stay on screen, so nothing but the image blinks. Each row is
-/// erased from the area's left edge to the end of the line, which for the
-/// preview, the rightmost pane, takes in only its right border. The erase has to be a real one
-/// (`EL`), the same operation a full clear uses, since that is what removes an
-/// image placement; ratatui never writes to the cells an image reserves.
+/// it and the caption stay on screen, so nothing but the image blinks. Each row of
+/// the area is erased across exactly its width ([`EraseCells`]); erasing to the end
+/// of the line, as before, took the right border along. The erase has to be a real
+/// one, like a full clear, since that is what removes an image placement; ratatui
+/// never writes to the cells an image reserves.
 ///
 /// ratatui then has to repaint what was erased, though its record of the last
 /// frame says those cells already hold their content. That record is private, so
 /// it is replaced: the renderer's own copy of the last frame, with the erased
 /// cells blanked, becomes the frame ratatui diffs against. With no copy, or one
 /// of another size, this falls back to clearing the screen.
-fn erase_panes<B: Backend>(
+fn erase_panes<B: EraseCells>(
     terminal: &mut Terminal<B>,
     memory: &mut ScreenMemory,
     area: Rect,
@@ -246,8 +282,8 @@ fn erase_panes<B: Backend>(
         let pane = preview_panel::image_area(*pane).intersection(area);
         for y in pane.top()..pane.bottom() {
             backend.set_cursor_position(Position { x: pane.x, y })?;
-            backend.clear_region(ClearType::UntilNewLine)?;
-            for x in pane.x..area.right() {
+            backend.erase_cells(pane.width)?;
+            for x in pane.left()..pane.right() {
                 screen[(x, y)].reset();
             }
         }
