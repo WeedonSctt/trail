@@ -118,8 +118,8 @@ test itself).
 | 40 | A git view in the status bar, toggled with `gi` | nothing says who last touched a file, when, or why | **planned** — waits on the status bar's normal layout; §2.32 |
 | 41 | `Ctrl+C` in a `!` command also closes Trail | stopping a server run with `!` ends Trail with it | **planned** — found 2026-12-22; §2.28.8 |
 | 42 | Sixel stalls the file list on each move | moving through images in Windows Terminal hitches briefly | **planned** — §2.33 |
-| 43 | Sixel chosen by itself in Windows Terminal | images need `:set image_protocol sixel` there | **planned** — §2.34 |
-| 44 | `:anchor` makes the current folder the base for relative paths | `yr` is always relative to where Trail started | **planned** — §2.35 |
+| 43 | Sixel chosen by itself in Windows Terminal | images need `:set image_protocol sixel` there | **dropped** — the maintainer uses WezTerm, and `:set image_protocol sixel` covers Windows Terminal; §2.34 |
+| 44 | `:anchor` makes the current folder the base for relative paths | `yr` is always relative to where Trail started | **planned** — per tab by default, `Ctrl+C` unaffected; §2.35 |
 
 ---
 
@@ -1507,6 +1507,12 @@ hands ratatui its own copy of the last frame with those cells blanked to diff ag
 everything outside them is left alone. The preview itself still blanks briefly, which the
 maintainer accepted. Keeping the old image up during `Loading` was not done.
 
+**Narrowed, 2026-12-22.** The maintainer's note: the whole right panel was still redrawn,
+which blinked its border line with the version badge, and anything put on that line later
+would blink too. The erase now covers only `preview_panel::image_area`, inside the border
+and above the caption; the border, its titles and the caption are never erased. A test
+checks that no erase touches the preview's top border row.
+
 #### 2.28.3 `index outside of buffer` (cause found, trigger not)
 
 The panes are laid out from one `terminal.size()` before `terminal.draw()`, and the buffer
@@ -1673,6 +1679,11 @@ user has to `:set image_protocol sixel`. Detect Windows Terminal (`WT_SESSION`) 
 sixel. Whether sixel also survives ConPTY in WezTerm on Windows is untested; if it does,
 prefer it over iTerm2 there too.
 
+**Dropped 2026-12-22.** The maintainer uses WezTerm, and `:set image_protocol sixel` is
+enough in Windows Terminal. Sixel in WezTerm on Windows was tried: nothing is drawn, so
+WezTerm through ConPTY has no protocol that places images correctly, and §2.28.6 has no
+fix on Trail's side there yet.
+
 ### 2.35 A starting point for relative paths
 
 Proposed by the maintainer 2026-12-22. `yr` copies a path relative to the folder Trail was
@@ -1681,9 +1692,14 @@ key make the current folder the starting point instead, so `yr` answers relative
 from then on. The status bar shows it while it differs from the launch folder, and
 `:anchor reset` returns to the launch folder. The key is still to choose.
 
-Recommended, awaiting the maintainer's word: it does **not** change where `Ctrl+C` leaves the shell.
-`Ctrl+C` means leave without moving the shell, and an anchor set an hour earlier would
-make it surprising. `q` already leaves the shell wherever Trail is.
+- **Per tab by default.** The maintainer keeps a tab per project (Trail itself, `ld`,
+  `proton`, `weedon`), and each wants its own base. A config key chooses between one
+  anchor per tab and one shared by all tabs; names still to choose, default per tab. A new
+  tab starts at the launch folder.
+- **Settled 2026-12-22: it does not change where `Ctrl+C` leaves the shell.** `Ctrl+C`
+  means leave without moving the shell; `q` already leaves it wherever Trail is.
+- It changes `yr`, and later features that need a base folder the same way, a git view
+  for instance.
 
 ---
 

@@ -16,6 +16,29 @@ use crate::app::state::{AppState, PreviewSlot};
 use crate::preview::provider::{line_number_gutter, PreviewContent};
 use crate::ui::theme;
 
+/// The cells an image preview may draw over, in a preview pane at `pane`: inside
+/// the border, above the caption row (which a pane of two inner rows or fewer
+/// does without).
+///
+/// `ui::render` erases exactly this when an image moves or goes, so the border,
+/// its titles and the caption are never blanked and repainted with it.
+pub fn image_area(pane: Rect) -> Rect {
+    let inner = Rect {
+        x: pane.x.saturating_add(1),
+        y: pane.y.saturating_add(1),
+        width: pane.width.saturating_sub(2),
+        height: pane.height.saturating_sub(2),
+    };
+    if inner.height > 1 {
+        Rect {
+            height: inner.height - 1,
+            ..inner
+        }
+    } else {
+        inner
+    }
+}
+
 /// Draws the preview panel into `area`.
 ///
 /// Renders the content from `state.preview.content`:
@@ -226,21 +249,12 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState) {
                 return;
             }
 
-            let (image_area, caption_area) = if inner.height > 1 {
-                (
-                    Rect {
-                        height: inner.height - 1,
-                        ..inner
-                    },
-                    Some(Rect {
-                        y: inner.y + inner.height - 1,
-                        height: 1,
-                        ..inner
-                    }),
-                )
-            } else {
-                (inner, None)
-            };
+            let image_area = image_area(area);
+            let caption_area = (inner.height > 1).then(|| Rect {
+                y: inner.y + inner.height - 1,
+                height: 1,
+                ..inner
+            });
 
             frame.render_stateful_widget(
                 StatefulImage::new(None),
