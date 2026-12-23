@@ -159,6 +159,7 @@ async fn image_provider_renders_pixels_and_honours_being_switched_off() {
         generation: 7,
         text_sync_threshold_bytes: 256 * 1024,
         max_preview_lines: 2000,
+        image_area: None,
     };
     let provider = trail::preview::image::ImageProvider;
 
@@ -438,6 +439,7 @@ async fn text_provider_caps_lines_and_reports_truncation() {
         generation: 3,
         text_sync_threshold_bytes: 256 * 1024,
         max_preview_lines: 25,
+        image_area: None,
     };
 
     // Text previews always defer — the UI thread must never read the file.
@@ -503,6 +505,7 @@ async fn the_worker_classifies_a_binary_file_and_the_answer_is_cached() {
         generation: state.preview.generation,
         text_sync_threshold_bytes: 256 * 1024,
         max_preview_lines: 2000,
+        image_area: None,
     };
 
     // An unclassified file goes to the worker rather than being probed here.
@@ -547,6 +550,7 @@ async fn the_worker_classifies_a_binary_file_and_the_answer_is_cached() {
         generation: state.preview.generation,
         text_sync_threshold_bytes: 256 * 1024,
         max_preview_lines: 2000,
+        image_area: None,
     };
     assert!(
         matches!(

@@ -26,11 +26,18 @@ use crate::workers::WorkerMsg;
 /// `tx` tagged with `generation`.
 ///
 /// The generation tag is what lets `workers::merge` drop a result whose
-/// selection has already been abandoned.
-pub fn spawn_image_decode(path: PathBuf, generation: u64, tx: mpsc::Sender<WorkerMsg>) {
+/// selection has already been abandoned. With `area`, the image is also
+/// encoded here for that size, off the UI thread; see
+/// [`crate::preview::provider::PreviewCtx::image_area`].
+pub fn spawn_image_decode(
+    path: PathBuf,
+    generation: u64,
+    area: Option<ratatui::layout::Rect>,
+    tx: mpsc::Sender<WorkerMsg>,
+) {
     tokio::spawn(async move {
         let path_clone = path.clone();
-        let content = tokio::task::spawn_blocking(move || decode_image_sync(&path_clone))
+        let content = tokio::task::spawn_blocking(move || decode_image_sync(&path_clone, area))
             .await
             .unwrap_or_else(|_| PreviewContent::Binary(vec!["[image decode error]".to_owned()]));
 
@@ -51,7 +58,10 @@ pub fn spawn_image_decode(path: PathBuf, generation: u64, tx: mpsc::Sender<Worke
 /// Falls back to `PreviewContent::Binary` metadata lines when the file cannot
 /// be decoded (an unsupported format such as SVG, or a truncated file) or when
 /// image previews are disabled, so the pane always shows something useful.
-fn decode_image_sync(path: &std::path::Path) -> PreviewContent {
+fn decode_image_sync(
+    path: &std::path::Path,
+    area: Option<ratatui::layout::Rect>,
+) -> PreviewContent {
     let image = match image::open(path) {
         Ok(image) => image,
         Err(e) => {
@@ -81,7 +91,18 @@ fn decode_image_sync(path: &std::path::Path) -> PreviewContent {
     );
 
     match graphics::build(image) {
-        Some(protocol) => PreviewContent::Image(ImagePreview::new(protocol, caption)),
+        Some(mut protocol) => {
+            // Encoded now, for the area it will be drawn into, as the draw
+            // would: the same `Resize::Fit(None)` that `StatefulImage::new`
+            // uses, so the draw finds nothing left to do for that size.
+            if let Some(area) = area {
+                let fit = ratatui_image::Resize::Fit(None);
+                if let Some(rect) = protocol.needs_resize(&fit, area) {
+                    protocol.resize_encode(&fit, None, rect);
+                }
+            }
+            PreviewContent::Image(ImagePreview::new(protocol, caption))
+        }
         // Image previews are switched off via `[preview] image_protocol`.
         None => PreviewContent::Binary(vec![
             format!("  Type    : {} image", format_label(path)),
@@ -136,12 +157,29 @@ mod tests {
         let file = sample_png();
         // The test process is not a terminal, so detection lands on
         // Halfblocks — which still produces a drawable preview.
-        match decode_image_sync(file.path()) {
+        match decode_image_sync(file.path(), None) {
             PreviewContent::Image(preview) => {
                 assert!(
                     preview.caption.contains("4×3 px"),
                     "caption should carry the decoded dimensions, got {:?}",
                     preview.caption
+                );
+            }
+            other => panic!("expected an image preview, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn an_image_encoded_for_its_area_has_nothing_left_to_do_there() {
+        let file = sample_png();
+        let area = ratatui::layout::Rect::new(0, 0, 40, 20);
+        match decode_image_sync(file.path(), Some(area)) {
+            PreviewContent::Image(mut preview) => {
+                let fit = ratatui_image::Resize::Fit(None);
+                assert_eq!(
+                    preview.protocol.needs_resize(&fit, area),
+                    None,
+                    "the draw must find it already encoded for this size"
                 );
             }
             other => panic!("expected an image preview, got {other:?}"),
@@ -157,7 +195,7 @@ mod tests {
         file.write_all(b"not actually a png").expect("write");
         file.flush().expect("flush");
 
-        match decode_image_sync(file.path()) {
+        match decode_image_sync(file.path(), None) {
             PreviewContent::Binary(lines) => {
                 assert!(
                     lines.iter().any(|l| l.contains("Cannot decode")),

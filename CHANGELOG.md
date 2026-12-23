@@ -65,6 +65,9 @@ the commits said rather than what the users saw.
   plus a combining mark, such as `моло́ко́`, pushed the rest of the line right and into the
   left panel on Windows. Accents are now joined to their letter where Unicode has a single
   character for it (`é`), and dropped where it has none (`о́` shows as `о`).
+- **Moving through images no longer stalls the list for a moment** with
+  `image_protocol = "sixel"` (and, less noticeably, the others). The image is now encoded for
+  the pane in the background, not while the screen is being drawn.
 
 ## [1.18.1] - 2026-12-23
 

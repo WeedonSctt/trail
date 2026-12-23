@@ -117,7 +117,7 @@ test itself).
 | 39 | A clipboard inside Trail where there is no system clipboard | `ya`/`yn`/`yc` fail without a desktop | **shipped in v1.18.1** — confirmed by the maintainer; §2.31 |
 | 40 | A git view in the status bar, toggled with `gi` | nothing says who last touched a file, when, or why | **built, on `main`, unreleased** — the maintainer kept the normal layout as it is; §2.32 |
 | 41 | `Ctrl+C` in a `!` command also closes Trail | stopping a server run with `!` ends Trail with it | **shipped in v1.15.2** — §2.28.8 |
-| 42 | Sixel stalls the file list on each move | moving through images in Windows Terminal hitches briefly | **planned** — §2.33 |
+| 42 | Sixel stalls the file list on each move | moving through images in Windows Terminal hitches briefly | **fixed on `main`, unreleased** — encoded in the worker; not hand-tested; §2.33 |
 | 43 | Sixel chosen by itself in Windows Terminal | images need `:set image_protocol sixel` there | **dropped** — the maintainer uses WezTerm, and `:set image_protocol sixel` covers Windows Terminal; §2.34 |
 | 44 | `:anchor` makes the current folder the base for relative paths | `yr` is always relative to where Trail started | **built, on `main`, unreleased** — per tab by default, `Ctrl+C` unaffected; §2.35 |
 | 45 | The preview jumps two rows past a wrapped line | scrolling moves a whole line, however many rows it takes | **fixed on `main`, unreleased** — not hand-tested; §2.36 |
@@ -1747,6 +1747,15 @@ scales and encodes the image during the draw, on the UI thread. Sixel's encoding
 quantisation) is the costly one, so each new image holds the frame back, against invariant 1.
 Fix: encode off the UI thread, either with ratatui-image's threaded protocol or by having the
 image worker produce the encoded image for the pane's size.
+
+**Fixed 2026-12-23**, the second way. `PreviewCtx::image_area` carries the image area's size
+from the last frame, and the image worker calls `needs_resize` / `resize_encode` for it, as
+`StatefulImage` would have during the draw. The draw then finds nothing to re-encode and
+only places the image. ratatui-image's own `ThreadImage` was passed over: it `unwrap()`s a
+channel send, which would panic the UI if the worker were gone. Still encoded on the UI
+thread: the very first image after Trail starts, before any frame has recorded the pane, and
+one re-encode after the pane changes size (the terminal or tab panel opening). Not verified
+in Windows Terminal.
 
 ### 2.34 Pick sixel by itself in Windows Terminal
 

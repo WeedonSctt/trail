@@ -293,6 +293,14 @@ pub struct PreviewCtx {
     /// reported as truncated rather than silently cut. Read when the preview is
     /// requested, so a `:set` of the key takes effect from the next preview on.
     pub max_preview_lines: usize,
+    /// The size, in cells, of the area an image preview will be drawn into,
+    /// when the last frame recorded one (`None` before the first frame).
+    ///
+    /// The image worker encodes for this size, so the draw finds the image
+    /// already encoded and only places it. Encoding during the draw held the
+    /// UI thread for every new image, which sixel's colour quantisation made a
+    /// visible stall on each move.
+    pub image_area: Option<ratatui::layout::Rect>,
 }
 
 // ── PreviewProvider trait ─────────────────────────────────────────────────────

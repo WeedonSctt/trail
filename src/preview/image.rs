@@ -45,6 +45,7 @@ impl PreviewProvider for ImageProvider {
         crate::workers::image_decode::spawn_image_decode(
             entry.path.clone(),
             ctx.generation,
+            ctx.image_area,
             ctx.worker_tx.clone(),
         );
         PreviewOutcome::Deferred
