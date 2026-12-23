@@ -77,6 +77,7 @@ The rows above describe what each component is for. This table names the files t
 | `src/app/state.rs` | `AppState`, `Entry`, `EntryKind`: the data model everything else reads or mutates |
 | `src/app/mode.rs` | `Mode`: Navigation, Visual, Search, Command, Tabs |
 | `src/app/anchor.rs` | The anchor `yr` measures from: per tab or shared (`[navigation] anchor_scope`), set by `ga` / `:anchor`, and its status-bar label |
+| `src/app/messages.rs` | How long a status-bar message lasts (errors until `Esc`, others at least 3 s) and the log `:messages` lists |
 | `src/app/git_view.rs` | The git view (`gi`): its switch, the per-path cache of last commits, and the status-bar line that drops parts as the width shrinks |
 | `src/app/history.rs` | The back/forward directory stack behind `u` / `Ctrl-r` |
 | `src/app/tabs.rs` | `TabState`: each tab's own directory, entries, selection, history and sort |
@@ -87,6 +88,7 @@ The rows above describe what each component is for. This table names the files t
 | `src/actions/deletion.rs` | Deletes on the blocking pool: counts the items that go (for the confirmation and the bar), deletes, reports progress and a `DeleteReport` over the worker channel, and words the status bar's `deleting ▕██░░▏ 1 200 / 3 000` line |
 | `src/actions/rename_name.rs` | What `:rename` turns the typed text into: the old extension kept unless a new one is given, `\.` and `\\` as escapes |
 | `src/actions/shell_exec.rs` | The suspend/resume sequence for the editor, `!` and `:git` (see below) |
+| `src/actions/cd.rs` | `:cd`: reads a typed or pasted path (quotes, `~`, `-`, `@name`), lands in its folder selecting a file, as a jump |
 | `src/actions/clipboard.rs` | `ya`, `yr`, `yn`, `yc`: copying paths, names and content |
 | `src/actions/clipboard_route.rs` | Where a yank goes without a system clipboard: OSC 52 to the terminal, and Trail's own copy that `Ctrl-v` pastes; `[general] clipboard` |
 | `src/config/schema.rs`, `src/config/terminal.rs` | The `serde` structs for every section, their validation, and `:set` |

@@ -747,13 +747,22 @@ fn handle_key_event(
     let old_selected_path = state.selected_entry().map(|e| e.path.clone());
     let old_cwd = state.cwd.clone();
 
-    // A notice lasts until the user does the next thing. Dismissing it here —
-    // before the keystroke's own action runs, and only for a real press — is
-    // what keeps "yanked: …" from following the user into directories it has
-    // nothing to do with, while still leaving the action free to post a new
-    // one that this frame will draw.
-    if key.kind == crossterm::event::KeyEventKind::Press {
-        state.clear_notice();
+    // The `:messages` list is closed by any key, and that is all the key does.
+    if key.kind == crossterm::event::KeyEventKind::Press && state.messages_open {
+        state.messages_open = false;
+        state.dirty = true;
+        return;
+    }
+
+    // A message lasts a moment past the next key, an error until `Esc`
+    // (`app::messages`). Dismissed here, before the keystroke's own action
+    // runs and only for a real press, so the action is still free to post a
+    // new one that this frame will draw. `Esc` spent on an error does nothing
+    // else: it must not also clear the marks.
+    if key.kind == crossterm::event::KeyEventKind::Press
+        && state.dismiss_notice_for_key(key.code == crossterm::event::KeyCode::Esc)
+    {
+        return;
     }
 
     // The terminal panel sees every key first: its toggle and focus keys work

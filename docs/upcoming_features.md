@@ -121,8 +121,8 @@ test itself).
 | 43 | Sixel chosen by itself in Windows Terminal | images need `:set image_protocol sixel` there | **dropped** — the maintainer uses WezTerm, and `:set image_protocol sixel` covers Windows Terminal; §2.34 |
 | 44 | `:anchor` makes the current folder the base for relative paths | `yr` is always relative to where Trail started | **built, on `main`, unreleased** — per tab by default, `Ctrl+C` unaffected; §2.35 |
 | 45 | The preview jumps two rows past a wrapped line | scrolling moves a whole line, however many rows it takes | **planned** — cause found; §2.36 |
-| 46 | The status bar message disappears at the next key | a message is easy to lose before reading it | **planned** — to settle with the status bar layout; §2.37 |
-| 47 | `:cd` goes to a typed or pasted path | a path in the clipboard has to be walked to by hand | **planned** — design approved by the maintainer 2026-12-23; §2.38 |
+| 46 | The status bar message disappears at the next key | a message is easy to lose before reading it | **built, on `main`, unreleased** — §2.37 |
+| 47 | `:cd` goes to a typed or pasted path | a path in the clipboard has to be walked to by hand | **built, on `main`, unreleased** — §2.38 |
 | 48 | Find a file anywhere below the current folder | finding a deep file means walking back up and running `!fzf`, whose pick Trail then ignores | **proposed** — to settle; §2.39 |
 
 ---
@@ -1825,6 +1825,12 @@ nothing to do with.
 - **`:messages`** lists the last 20 messages of the session with their time, so one cleared
   too soon can be read again.
 
+**Built 2026-12-23** (`app/messages.rs`, `ui/messages_panel.rs`), as proposed; the maintainer
+added it to the list. `Esc` spent dismissing an error does nothing else, so it does not also
+clear the marks. The list is drawn over the file list, not the preview, where an inline image
+would cover it; any key closes it. Actions that report their own outcome still replace the
+message at once, as before.
+
 ### 2.38 `:cd` goes to a typed or pasted path
 
 Proposed by the maintainer 2026-12-23, for when the path is already somewhere else, in the
@@ -1844,6 +1850,10 @@ clipboard for instance (`Ctrl+V` pastes into the command line).
   status bar.
 
 Approved by the maintainer as written, 2026-12-23.
+
+**Built 2026-12-23** (`actions/cd.rs`). `:cd -` goes to the folder this one was entered from,
+so repeating it toggles between two, as in a shell. `Tab` completes the path, `@name`
+included, as for `:mv` and `:cp`.
 
 ### 2.39 Find a file anywhere below the current folder
 

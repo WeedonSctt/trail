@@ -1719,3 +1719,80 @@ fn a_shared_anchor_follows_into_new_tabs() {
         Some("anchor: a")
     );
 }
+
+/// `:cd` takes a pasted path: quotes dropped, a file's folder entered with the
+/// file selected, and it counts as a jump, so `U` comes back.
+#[test]
+fn cd_goes_to_a_pasted_file_path_and_u_returns() {
+    use trail::actions::{apply, Action};
+    let dir = tempfile::tempdir().unwrap();
+    let deep = dir.path().join("a").join("b");
+    std::fs::create_dir_all(&deep).unwrap();
+    std::fs::write(deep.join("z.txt"), b"").unwrap();
+    std::fs::write(deep.join("a.txt"), b"").unwrap();
+    let mut state = AppState::new(dir.path().to_owned()).unwrap();
+    let start = state.cwd.clone();
+
+    run_command(
+        &mut state,
+        &format!("cd \"{}\"", deep.join("z.txt").display()),
+    );
+    assert!(state.cwd.ends_with("b"), "{:?}", state.cwd);
+    assert_eq!(state.selected_entry().unwrap().file_name, "z.txt");
+
+    apply(Action::ReturnFromJump, &mut state).unwrap();
+    assert_eq!(state.cwd, start);
+}
+
+/// `:cd -` toggles with the previous folder; a missing path stays put.
+#[test]
+fn cd_dash_goes_back_and_a_missing_path_stays() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join("one")).unwrap();
+    let mut state = AppState::new(dir.path().to_owned()).unwrap();
+    let start = state.cwd.clone();
+
+    run_command(&mut state, "cd one");
+    assert!(state.cwd.ends_with("one"));
+    run_command(&mut state, "cd -");
+    assert_eq!(state.cwd, start);
+    run_command(&mut state, "cd -");
+    assert!(state.cwd.ends_with("one"));
+
+    run_command(&mut state, "cd nowhere");
+    assert!(state.cwd.ends_with("one"));
+    assert!(state
+        .error_text()
+        .is_some_and(|e| e.starts_with("no such folder: nowhere")));
+}
+
+/// A message survives keys for a moment; an error until `Esc`, which then does
+/// nothing else. `:messages` lists them.
+#[test]
+fn messages_last_and_can_be_listed() {
+    use std::time::{Duration, Instant};
+    let dir = tempfile::tempdir().unwrap();
+    let mut state = AppState::new(dir.path().to_owned()).unwrap();
+
+    state.notify("yanked: a.txt");
+    assert!(!state.dismiss_notice_for_key(false));
+    assert!(state.notice.is_some(), "too young to clear");
+    state.notice_posted = Instant::now() - Duration::from_secs(4);
+    assert!(!state.dismiss_notice_for_key(false));
+    assert!(state.notice.is_none(), "old enough to clear");
+
+    state.set_error("rename: in use");
+    state.notice_posted = Instant::now() - Duration::from_secs(60);
+    assert!(!state.dismiss_notice_for_key(false));
+    assert!(
+        state.notice.is_some(),
+        "an error stays past any key but Esc"
+    );
+    assert!(state.dismiss_notice_for_key(true), "Esc is spent on it");
+    assert!(state.notice.is_none());
+
+    run_command(&mut state, "messages");
+    assert!(state.messages_open);
+    let texts: Vec<&str> = state.messages.entries().map(|m| m.text.as_str()).collect();
+    assert_eq!(texts, vec!["yanked: a.txt", "rename: in use"]);
+}

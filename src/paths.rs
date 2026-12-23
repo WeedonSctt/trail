@@ -49,6 +49,12 @@ pub fn data_dir() -> PathBuf {
         .unwrap_or_else(|| std::env::current_dir().unwrap_or_default())
 }
 
+/// The user's home folder, for `~` in `:cd`. `None` when the platform will
+/// not name one.
+pub fn home_dir() -> Option<PathBuf> {
+    BaseDirs::new().map(|base| base.home_dir().to_path_buf())
+}
+
 /// Directory Trail reads user configuration and Lua plugins from.
 ///
 /// `None` when the platform will not name a home directory, in which case

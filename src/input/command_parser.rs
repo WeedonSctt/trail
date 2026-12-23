@@ -11,7 +11,7 @@
 //!
 //! verb    ::= "mkdir" | "touch" | "rename" | "mv" | "cp" | "git" | "set"
 //!           | "sort" | "bookmark" | "jump" | "unmark" | "config" | "plugin"
-//!           | "term" | "anchor"
+//!           | "term" | "anchor" | "cd" | "messages"
 //! ```
 //!
 //! Parsing only validates shape; what a command does is `actions::mod`'s
@@ -85,6 +85,11 @@ pub enum ParsedCommand {
         /// `:anchor reset`.
         reset: bool,
     },
+    /// `:messages`: list the session's last messages.
+    Messages,
+    /// `:cd <path>`: go to a typed or pasted path; the raw argument, possibly
+    /// empty. See [`crate::actions::cd`].
+    Cd(String),
     /// Run a custom plugin action: `:plugin <name> [arg]`.
     Plugin { name: String, arg: String },
     /// Drive the terminal panel: `:term`, `:term new [profile]`,
@@ -281,6 +286,10 @@ pub fn parse(buffer: &str, is_shell: bool) -> Result<ParsedCommand, ParseError> 
             Ok(ParsedCommand::Bookmark(name))
         }
 
+        "cd" => Ok(ParsedCommand::Cd(rest.trim().to_owned())),
+
+        "messages" | "mes" => Ok(ParsedCommand::Messages),
+
         "anchor" => match rest.trim() {
             "" => Ok(ParsedCommand::Anchor { reset: false }),
             "reset" => Ok(ParsedCommand::Anchor { reset: true }),
@@ -452,7 +461,7 @@ pub fn completions_with_sources(
         let prefix = trimmed;
         let verbs = [
             "mkdir", "touch", "rename", "mv", "cp", "git", "set", "sort", "bookmark", "jump",
-            "unmark", "config", "plugin", "term", "anchor",
+            "unmark", "config", "plugin", "term", "anchor", "cd", "messages",
         ];
         return verbs
             .iter()
@@ -478,7 +487,7 @@ pub fn completions_with_sources(
         return candidates;
     }
 
-    if !matches!(verb, "mv" | "cp") {
+    if !matches!(verb, "mv" | "cp" | "cd") {
         return Vec::new();
     }
 
@@ -1269,8 +1278,8 @@ mod tests {
         assert_eq!(
             got,
             vec![
-                "anchor", "bookmark", "config", "cp", "git", "jump", "mkdir", "mv", "plugin",
-                "rename", "set", "sort", "term", "touch", "unmark",
+                "anchor", "bookmark", "cd", "config", "cp", "git", "jump", "messages", "mkdir",
+                "mv", "plugin", "rename", "set", "sort", "term", "touch", "unmark",
             ]
         );
     }
@@ -1426,8 +1435,8 @@ mod tests {
     fn tab_cycles_through_verb_completions_and_wraps() {
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(
-            tab_cycle("m", dir.path(), 3),
-            vec!["mkdir ", "mv ", "mkdir "],
+            tab_cycle("m", dir.path(), 4),
+            vec!["mkdir ", "mv ", "messages ", "mkdir "],
             "Tab must step through every verb sharing the prefix, then wrap"
         );
     }
