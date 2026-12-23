@@ -335,7 +335,7 @@ file shows `(empty file)`.
 | `yr` | Copy path relative to the launch directory to clipboard |
 | `yn` | Copy filename to clipboard |
 | `yc` | Copy content to clipboard — file text, or directory listing |
-| `dd` | Delete selection to the recycle bin — confirm with `y`/`Enter`, cancel with `n`/`Esc`. `[general] delete_mode = "permanent"` unlinks instead |
+| `dd` | Delete selection to the recycle bin — confirm with `y`/`Enter`, cancel with `n`/`Esc`. The prompt counts the items that go, and the delete runs in the background with progress in the status bar. `[general] delete_mode = "permanent"` unlinks instead |
 | `Space` | Mark / unmark the selection (it stays put). Marks survive navigation and are shared by every tab |
 | `Esc` | Clear every mark (`:unmark`) |
 | `pp` | Copy the marked entries here — the marks stay |

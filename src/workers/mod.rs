@@ -165,6 +165,28 @@ pub enum WorkerMsg {
         /// What became of each entry.
         report: crate::actions::transfer::TransferReport,
     },
+
+    /// A background delete got further. Throttled like [`Self::TransferProgress`].
+    DeleteProgress {
+        /// The delete job.
+        id: u64,
+        /// Items gone, against the job's total.
+        progress: crate::actions::deletion::DeleteProgress,
+    },
+
+    /// A background delete finished.
+    DeleteDone {
+        /// What became of each entry.
+        report: crate::actions::deletion::DeleteReport,
+    },
+
+    /// The items behind a delete confirmation have been counted.
+    DeleteCount {
+        /// Which confirmation asked; a late answer for an earlier one is dropped.
+        generation: u64,
+        /// Items the delete would remove.
+        items: u64,
+    },
 }
 
 // ── merge ─────────────────────────────────────────────────────────────────────
@@ -331,6 +353,22 @@ pub fn merge(msg: WorkerMsg, state: &mut AppState) {
 
         WorkerMsg::TransferDone { report } => {
             crate::actions::transfer::finish(state, report);
+        }
+
+        WorkerMsg::DeleteProgress { id, progress } => {
+            if state.deletions.progress(id, progress) {
+                state.dirty = true;
+            }
+        }
+
+        WorkerMsg::DeleteDone { report } => {
+            crate::actions::deletion::finish(state, report);
+        }
+
+        WorkerMsg::DeleteCount { generation, items } => {
+            if state.deletions.counted(generation, items) && state.pending_delete {
+                state.dirty = true;
+            }
         }
     }
 }

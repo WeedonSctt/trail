@@ -102,6 +102,17 @@ the commits said rather than what the users saw.
 - `:term close` could close the wrong shell, if the one it asked about ended by itself before
   you answered.
 
+### Changed
+
+- **Deleting runs in the background, with progress.** A large `dd` used to freeze Trail
+  until the last file was gone, with no sign it was working. Trail now stays usable, and the
+  status bar shows `deleting ▕████░░░░░░▏ 1 200 / 3 000` (`recycling` for the recycle bin).
+  Quitting during a delete waits for it to finish and says so.
+- **The delete prompt says what to press and how much goes.** It reads
+  `Recycle 'build' — 3 000 items? y / n`; the count of files and folders appears once it has
+  been counted in the background, and you can answer before then. `Enter` and `Esc` still
+  work as before.
+
 ## [1.16.0] - 2026-12-22
 
 ### Changed

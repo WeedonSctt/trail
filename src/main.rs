@@ -221,6 +221,8 @@ async fn run() -> Result<()> {
     state.terminal.attach(worker_tx.clone());
     // Copies and moves run on the blocking pool and report here too.
     state.transfers.attach(worker_tx.clone());
+    // So do deletes, and the count the delete confirmation shows.
+    state.deletions.attach(worker_tx.clone());
 
     // Set up the git cache (shared between the UI thread and worker tasks).
     let git_cache = workers::git::new_cache();
@@ -536,6 +538,7 @@ async fn run_event_loop(
                 WorkerMsg::Git { .. }
                     | WorkerMsg::FsChanged { .. }
                     | WorkerMsg::TransferDone { .. }
+                    | WorkerMsg::DeleteDone { .. }
             );
             let prev_cwd = state.cwd.clone();
             handle_worker_msg(

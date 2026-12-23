@@ -564,6 +564,29 @@ async fn a_path_too_deep_for_the_panel_keeps_its_tail() {
     );
 }
 
+/// The delete prompt says what to press, and how many items go once the
+/// background count is in.
+#[tokio::test]
+async fn the_delete_prompt_shows_the_item_count_once_known() {
+    let dir = make_fixture_dir();
+    let mut state = AppState::new(dir.path().to_owned()).unwrap();
+    trail::actions::apply(trail::actions::Action::BeginDelete, &mut state).unwrap();
+
+    let rendered = render_to_string(&mut state, 100, 24).await;
+    assert!(
+        rendered.contains("Recycle 'alpha_dir'? y / n"),
+        "before the count arrives:\n{rendered}"
+    );
+
+    // The first confirmation is generation 1.
+    assert!(state.deletions.counted(1, 3000));
+    let rendered = render_to_string(&mut state, 100, 24).await;
+    assert!(
+        rendered.contains("Recycle 'alpha_dir' — 3 000 items? y / n"),
+        "with the count:\n{rendered}"
+    );
+}
+
 /// The delete prompt names the outcome rather than just the act: with a recycle
 /// bin in play, "Delete" and "Recycle" are different promises.
 #[tokio::test]

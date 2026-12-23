@@ -214,8 +214,15 @@ fn message(state: &AppState, styles: &theme::ThemeStyles) -> Option<(String, Sty
             Some(DeleteMode::Permanent) => "Delete",
             _ => "Recycle",
         };
+        // How much goes with it, once the background count is in: `dd` on a
+        // folder takes everything under it, and the number says how much.
+        let items = match state.deletions.prompt_items() {
+            Some(1) => " — 1 item".to_owned(),
+            Some(n) => format!(" — {} items", crate::actions::deletion::group(n)),
+            None => String::new(),
+        };
         return Some((
-            format!(" {verb} {name}? [y/Enter=yes, n/Esc=cancel] "),
+            format!(" {verb} {name}{items}? y / n "),
             Style::default()
                 .fg(Color::Black)
                 .bg(theme::parse_color(&state.config.theme.error))
@@ -248,10 +255,11 @@ fn activity(state: &AppState, width: usize) -> Option<String> {
         .map(|(first, last)| format!("{} selected", last - first + 1));
     let mut parts: Vec<String> = selecting.into_iter().chain(marked).collect();
 
-    // What is left after the counts goes to the transfers and the plugins' jobs,
-    // shared equally, so each bar drops its own details rather than being cut
-    // off by the elision.
+    // What is left after the counts goes to the transfers, the deletes and the
+    // plugins' jobs, shared equally, so each bar drops its own details rather
+    // than being cut off by the elision.
     let transfers = state.transfers.active();
+    let deletions = state.deletions.active();
     let jobs: Vec<_> = state
         .plugins
         .jobs
@@ -259,7 +267,7 @@ fn activity(state: &AppState, width: usize) -> Option<String> {
         .iter()
         .filter(|job| job.title.is_some())
         .collect();
-    let bars = transfers.len() + jobs.len();
+    let bars = transfers.len() + deletions.len() + jobs.len();
     let taken: usize = parts
         .iter()
         .map(|part| part.chars().count() + SEPARATOR.len())
@@ -270,6 +278,11 @@ fn activity(state: &AppState, width: usize) -> Option<String> {
             transfers
                 .iter()
                 .map(|t| crate::actions::progress::describe(t.kind, &t.progress, each)),
+        );
+        parts.extend(
+            deletions
+                .iter()
+                .map(|d| crate::actions::deletion::describe(d.mode, &d.progress, each)),
         );
         parts.extend(jobs.iter().filter_map(|job| job.describe(each)));
     }

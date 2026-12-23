@@ -113,7 +113,7 @@ test itself).
 | 35 | A tiny image is drawn outside the preview panel | a few-pixel image lands in the bottom-right corner | **planned** — cause not found yet; §2.28.6 |
 | 36 | Preview lines shift sideways after a combining accent | text after `моло́ко́` is drawn in the wrong columns, into the left panel | **planned** — §2.28.7 |
 | 37 | `:rename` keeps the extension unless a new one is given, with `\.` for a plain dot | renaming means retyping the extension | **shipped in v1.16.0** — confirmed by the maintainer; §2.29 |
-| 38 | Deleting runs in the background, with progress and a clearer prompt | Trail freezes during a large delete, with no sign it is working | **planned** — §2.30 |
+| 38 | Deleting runs in the background, with progress and a clearer prompt | Trail freezes during a large delete, with no sign it is working | **built, waiting on the maintainer's test** — §2.30 |
 | 39 | A clipboard inside Trail where there is no system clipboard | `ya`/`yn`/`yc` fail without a desktop | **planned** — §2.31 |
 | 40 | A git view in the status bar, toggled with `gi` | nothing says who last touched a file, when, or why | **planned** — waits on the status bar's normal layout; §2.32 |
 | 41 | `Ctrl+C` in a `!` command also closes Trail | stopping a server run with `!` ends Trail with it | **shipped in v1.15.2** — §2.28.8 |
@@ -1646,6 +1646,20 @@ large delete freezes Trail, and is against invariant 1.
 - The delete runs on the worker pool and reports progress in the status bar, like copies
   (§2.27): `deleting ▕███░░▏ 1 200 / 3 000`.
 - Quitting waits for it and says so, as it does for copies.
+
+**Built 2026-12-22** (`actions/deletion.rs`), waiting on the maintainer's test. Decided while
+building:
+
+- An *item* is every file, folder and link that goes, the folder itself included, so a
+  folder with two files is three. Links are never followed.
+- The prompt keeps naming the entry and the outcome (`Recycle` or `Delete`), and adds the
+  count once a background walk has finished: `Recycle 'build' — 3 000 items? y / n`. Counting
+  a large tree takes time, so the prompt does not wait for it, and the user can answer first.
+- A permanent delete reports every item. The recycle bin takes each selected entry in one
+  step, so `recycling` moves once per entry, by that entry's item count.
+- A permanent delete now walks the tree itself, to report as it goes, rather than calling
+  `remove_dir_all`. On Windows it clears the read-only flag when a file refuses, as
+  `remove_dir_all` does, so a git clone (whose object files are read-only) still goes.
 
 ### 2.31 A clipboard inside Trail
 

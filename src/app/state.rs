@@ -565,6 +565,9 @@ pub struct AppState {
     pub terminal: crate::terminal::TerminalPanel,
     /// Copies and moves running in the background.
     pub transfers: crate::actions::transfer::Transfers,
+    /// Deletes running in the background, and the count the delete
+    /// confirmation shows.
+    pub deletions: crate::actions::deletion::Deletions,
     /// Entries marked for a paste, move, copy or delete. One set for every
     /// tab, so marks made in one can be pasted from another.
     pub marks: crate::app::marks::MarkSet,
@@ -649,6 +652,7 @@ impl AppState {
             recent_dirs: crate::session::RecentDirs::default(),
             terminal: crate::terminal::TerminalPanel::default(),
             transfers: crate::actions::transfer::Transfers::default(),
+            deletions: crate::actions::deletion::Deletions::default(),
             marks: crate::app::marks::MarkSet::default(),
             stats: crate::summary::SessionStats::default(),
             settings: crate::config::persist::SessionSettings::default(),
