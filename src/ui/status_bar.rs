@@ -146,6 +146,31 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &AppState) {
         return;
     }
 
+    // ── The git view takes the rest of the row ────────────────────────────────
+    //
+    // `gi`: everything but the mode gives way to what git knows about the
+    // selected entry, until `gi` again or `Esc`. A message still shows over it,
+    // above, since it is gone at the next key anyway.
+    if state.git_view.is_on() {
+        let rest = Rect {
+            width: sections[1].width + sections[2].width,
+            ..sections[1]
+        };
+        let width = usize::from(rest.width).saturating_sub(1);
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs() as i64);
+        let text = match crate::app::git_view::parts(state, now) {
+            Some(parts) => crate::app::git_view::fit(&parts, width),
+            None => "not a git repository".to_owned(),
+        };
+        frame.render_widget(
+            Paragraph::new(Line::from(Span::styled(text, styles.status))),
+            rest,
+        );
+        return;
+    }
+
     // ── Center section: the filter query ──────────────────────────────────────
     if let Mode::Search { query, .. } = &state.mode {
         let center = Paragraph::new(Line::from(Span::styled(format!("/{query}"), styles.search)));

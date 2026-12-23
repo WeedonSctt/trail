@@ -3,6 +3,7 @@
 //! Owns the core data model: current directory, selection, mode, navigation
 //! history, tabs, and the dirty flag that drives rendering.
 
+pub mod git_view;
 pub mod history;
 pub mod marks;
 pub mod mode;

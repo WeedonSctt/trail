@@ -134,8 +134,11 @@ pub enum Action {
     /// Mark or unmark the selected entry (`Space`). The selection stays put;
     /// a run of entries is marked with visual mode (`v`).
     ToggleMark,
-    /// Unmark everything (`Esc` in Navigation Mode, `:unmark`).
+    /// Unmark everything (`Esc` in Navigation Mode, `:unmark`). While the git
+    /// view is showing, `Esc` closes it instead and leaves the marks.
     ClearMarks,
+    /// Show or hide the git view in the status bar (`gi`).
+    ToggleGitView,
     /// Copy (`pp`) or move (`pm`) every marked entry into `cwd`.
     PasteMarks(TransferKind),
     /// Enter visual mode (`v`), anchoring a range at the selection.
@@ -693,7 +696,17 @@ pub fn apply(action: Action, state: &mut AppState) -> Result<(), StateError> {
             }
         }
 
+        Action::ClearMarks if state.git_view.is_on() => {
+            state.git_view.close();
+            state.dirty = true;
+        }
+
         Action::ClearMarks => clear_marks(state),
+
+        Action::ToggleGitView => {
+            state.git_view.toggle();
+            state.dirty = true;
+        }
 
         Action::EnterVisual => {
             if state.mode == Mode::Navigation {

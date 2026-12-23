@@ -75,6 +75,7 @@ The rows above describe what each component is for. This table names the files t
 | `src/session.rs` | Writing `--cwd-file` on a normal exit, for the shell wrappers |
 | `src/app/state.rs` | `AppState`, `Entry`, `EntryKind`: the data model everything else reads or mutates |
 | `src/app/mode.rs` | `Mode`: Navigation, Visual, Search, Command, Tabs |
+| `src/app/git_view.rs` | The git view (`gi`): its switch, the per-path cache of last commits, and the status-bar line that drops parts as the width shrinks |
 | `src/app/history.rs` | The back/forward directory stack behind `u` / `Ctrl-r` |
 | `src/app/tabs.rs` | `TabState`: each tab's own directory, entries, selection, history and sort |
 | `src/input/keymap.rs` | Default and configured key bindings resolved to `Action`s, per mode |
@@ -178,6 +179,7 @@ Everything that is optional, variable-latency, or explicitly deferred in the spe
 | Runtime (`src/runtime.rs`) | Builds the Tokio runtime with at most four async workers and a 32-thread blocking pool, instead of `#[tokio::main]`'s one worker per core and 512 blocking threads. The workers only hand work to the blocking pool, so more would not be faster, and on a host that caps threads per account (shared hosting) one per core kept Trail from starting |
 | Log writer (`src/logging.rs`) | A thread of its own that appends `tracing` output to the log file, fed over a bounded queue that drops lines rather than block. Replaces `tracing_appender::non_blocking`, which panics when the OS refuses its thread; a refused thread here means Trail runs without a log file. The file is the user's own (`paths::log_dir`: `~/.local/state/trail` on Linux), created owner-only on Unix and emptied at launch past 1 MB; in the shared `/tmp` it belonged to whichever account ran Trail first after a boot |
 | Git status worker | Computes repo indicator, branch, optional per-file status; cached, invalidated on fs events |
+| Git history lookup (`src/workers/git_log.rs`) | For the git view: the last commit that changed one entry, walking first parents from `HEAD` on the blocking pool, at most 20 000 commits |
 | Filesystem watcher | Watches the current directory via `notify`; debounces bursts of events (e.g. a `git checkout`) into a single refresh signal |
 | Preview worker | Reads a file off-thread, classifies it as text or binary, decodes it (UTF-8, UTF-16 by byte-order mark, otherwise Windows-1252, so a non-UTF-8 file is never shown blank), and highlights the text with `syntect`. The classification travels back with the preview and is cached on the entry, so the directory listing never has to read a file to decide what it is |
 | Image worker | Decodes the image off-thread and builds the encoder state for the active graphics protocol; resize and re-encode happen on the UI thread only when the preview pane changes size |

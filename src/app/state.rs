@@ -575,6 +575,9 @@ pub struct AppState {
     /// Deletes running in the background, and the count the delete
     /// confirmation shows.
     pub deletions: crate::actions::deletion::Deletions,
+    /// The git view (`gi`): whether it is showing, and the history it has
+    /// looked up.
+    pub git_view: crate::app::git_view::GitView,
     /// Entries marked for a paste, move, copy or delete. One set for every
     /// tab, so marks made in one can be pasted from another.
     pub marks: crate::app::marks::MarkSet,
@@ -661,6 +664,7 @@ impl AppState {
             terminal: crate::terminal::TerminalPanel::default(),
             transfers: crate::actions::transfer::Transfers::default(),
             deletions: crate::actions::deletion::Deletions::default(),
+            git_view: crate::app::git_view::GitView::default(),
             marks: crate::app::marks::MarkSet::default(),
             stats: crate::summary::SessionStats::default(),
             settings: crate::config::persist::SessionSettings::default(),

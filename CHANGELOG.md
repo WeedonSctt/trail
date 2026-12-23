@@ -29,6 +29,15 @@ the commits said rather than what the users saw.
 
 ## [Unreleased]
 
+### Added
+
+- **A git view in the status bar, `gi`.** It shows the selected entry's state, the branch
+  and whether the repository has changes, then the last commit that changed the entry: its
+  hash, how long ago, the author, and the first line of its message. For a folder, the last
+  commit that changed anything inside it. It follows the selection until `gi` again or
+  `Esc`, and drops the message, author, age and hash in that order as the bar narrows. The
+  history is read in the background, so moving never waits on git.
+
 ## [1.18.1] - 2026-12-23
 
 v1.18.0 was tagged but never released: its release build stopped on a test that assumed

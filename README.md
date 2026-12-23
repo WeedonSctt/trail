@@ -338,6 +338,7 @@ file shows `(empty file)`.
 | `Esc` | Clear every mark (`:unmark`) |
 | `pp` | Copy the marked entries here — the marks stay |
 | `pm` | Move the marked entries here |
+| `gi` | Git view in the status bar: the entry's state, the branch, and the last commit that changed it (hash, age, author, message), following the selection until `gi` or `Esc` |
 | `v` | Visual mode: extend a range with `j`/`k`/`G`/`gg`, then `Space` or `v` to mark it, `h`/`l` to mark it and go, `dd` to delete it, `Esc` to abandon it |
 
 While anything is marked, `:mv`, `:cp` and `dd` act on the marks instead of the selection.

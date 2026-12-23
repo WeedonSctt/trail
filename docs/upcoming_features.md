@@ -115,7 +115,7 @@ test itself).
 | 37 | `:rename` keeps the extension unless a new one is given, with `\.` for a plain dot | renaming means retyping the extension | **shipped in v1.16.0** — confirmed by the maintainer; §2.29 |
 | 38 | Deleting runs in the background, with progress and a clearer prompt | Trail freezes during a large delete, with no sign it is working | **shipped in v1.17.0** — confirmed by the maintainer; §2.30 |
 | 39 | A clipboard inside Trail where there is no system clipboard | `ya`/`yn`/`yc` fail without a desktop | **shipped in v1.18.1** — confirmed by the maintainer; §2.31 |
-| 40 | A git view in the status bar, toggled with `gi` | nothing says who last touched a file, when, or why | **planned** — waits on the status bar's normal layout; §2.32 |
+| 40 | A git view in the status bar, toggled with `gi` | nothing says who last touched a file, when, or why | **built, on `main`, unreleased** — the maintainer kept the normal layout as it is; §2.32 |
 | 41 | `Ctrl+C` in a `!` command also closes Trail | stopping a server run with `!` ends Trail with it | **shipped in v1.15.2** — §2.28.8 |
 | 42 | Sixel stalls the file list on each move | moving through images in Windows Terminal hitches briefly | **planned** — §2.33 |
 | 43 | Sixel chosen by itself in Windows Terminal | images need `:set image_protocol sixel` there | **dropped** — the maintainer uses WezTerm, and `:set image_protocol sixel` covers Windows Terminal; §2.34 |
@@ -1718,6 +1718,17 @@ bugs.
   5. the first line of the commit message, shortened with `…` before it is dropped
 - For a folder, the last commit that touched anything inside it.
 - Computed by the git worker and cached, so moving never waits on git (invariant 1).
+
+**Built 2026-12-23** (`app/git_view.rs`, `workers/git_log.rs`). The maintainer chose to keep
+the status bar's normal layout as it is. Decided while building:
+
+- The last commit is found by walking first parents from `HEAD` and comparing the object at
+  the entry's path with the parent's, so a merge counts as the change it brought onto the
+  branch. The walk stops after 20 000 commits and says `no change in the last 20 000 commits`.
+- An entry no commit has (new, or ignored) shows `not committed yet`.
+- The cache of lookups is emptied whenever the git worker reports, which it does on every
+  directory change and filesystem event, and when the view is turned on.
+- A message (`yanked: …`, an error) still shows over the view until the next key.
 
 ### 2.33 Sixel freezes the file list for a moment (cause likely)
 
