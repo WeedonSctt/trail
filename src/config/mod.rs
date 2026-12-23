@@ -210,6 +210,7 @@ struct NavigationOverrides {
     sort_reverse: Option<bool>,
     dirs_first: Option<bool>,
     entry_details: Option<String>,
+    anchor_scope: Option<String>,
     scroll_margin: Option<usize>,
 }
 
@@ -226,6 +227,9 @@ impl NavigationOverrides {
         }
         if let Some(entry_details) = self.entry_details {
             navigation.entry_details = entry_details;
+        }
+        if let Some(anchor_scope) = self.anchor_scope {
+            navigation.anchor_scope = anchor_scope;
         }
         if let Some(scroll_margin) = self.scroll_margin {
             navigation.scroll_margin = scroll_margin;

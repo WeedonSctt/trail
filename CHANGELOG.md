@@ -37,6 +37,10 @@ the commits said rather than what the users saw.
   commit that changed anything inside it. It follows the selection until `gi` again or
   `Esc`, and drops the message, author, age and hash in that order as the bar narrows. The
   history is read in the background, so moving never waits on git.
+- **An anchor for relative paths, `ga` or `:anchor`.** `yr` copies paths relative to the
+  folder Trail started in; the anchor makes it the current folder instead, until
+  `:anchor reset`. Each tab has its own, or one for all with `[navigation] anchor_scope =
+  "shared"`, and the status bar shows `anchor: <folder>` while one is set.
 
 ## [1.18.1] - 2026-12-23
 

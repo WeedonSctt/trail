@@ -446,6 +446,9 @@ pub struct AppState {
     /// `\\?\C:\…` base to a `C:\…` target would fail on the prefix component
     /// and silently fall back to yanking the absolute path.
     pub launch_dir: PathBuf,
+    /// The anchor every tab shares under `[navigation] anchor_scope =
+    /// "shared"`; `None` for the launch folder. See [`crate::app::anchor`].
+    pub shared_anchor: Option<PathBuf>,
     /// Directory-first sorted listing of the current directory.
     /// Hidden entries are included but may be filtered from display.
     pub entries: Vec<Entry>,
@@ -633,6 +636,7 @@ impl AppState {
             config,
             cwd: cwd.clone(),
             launch_dir,
+            shared_anchor: None,
             entries: Vec::new(),
             selected: 0,
             nav_scroll: None,

@@ -1657,3 +1657,65 @@ fn rename_dot_rules_reach_the_disk() {
     run_command(&mut state, "rename v1\\.2");
     assert!(dir.path().join("v1.2.txt").is_file());
 }
+
+/// `ga` makes the current folder the base `yr` measures from; `:anchor reset`
+/// returns to the launch folder. Per tab by default: a new tab has none.
+#[test]
+fn the_anchor_moves_the_base_of_yr_per_tab() {
+    use trail::actions::{apply, Action};
+    let dir = tempfile::tempdir().unwrap();
+    let project = dir.path().join("project");
+    std::fs::create_dir_all(project.join("src")).unwrap();
+    std::fs::write(project.join("src").join("main.rs"), b"").unwrap();
+    let mut state = AppState::new(project.join("src")).unwrap();
+    state.config.set_value("clipboard", "trail").unwrap();
+    state.launch_dir = trail::pathfmt::canonicalize(dir.path()).unwrap();
+
+    apply(Action::CopyRelPath, &mut state).unwrap();
+    let from_launch = state.last_yank.clone().unwrap().replace('\\', "/");
+    assert_eq!(from_launch, "project/src/main.rs");
+
+    // Anchor on `project`, then come back into `src`.
+    apply(Action::GoParent, &mut state).unwrap();
+    apply(Action::SetAnchor, &mut state).unwrap();
+    assert_eq!(
+        trail::app::anchor::label(&state).as_deref(),
+        Some("anchor: project")
+    );
+    apply(Action::EnterOrOpen, &mut state).unwrap();
+    apply(Action::CopyRelPath, &mut state).unwrap();
+    assert_eq!(
+        state.last_yank.clone().unwrap().replace('\\', "/"),
+        "src/main.rs"
+    );
+
+    // A new tab starts without an anchor; the first keeps its own.
+    apply(Action::NewTab, &mut state).unwrap();
+    assert_eq!(trail::app::anchor::label(&state), None);
+    apply(Action::SwitchTabPrev, &mut state).unwrap();
+    assert_eq!(
+        trail::app::anchor::label(&state).as_deref(),
+        Some("anchor: project")
+    );
+
+    run_command(&mut state, "anchor reset");
+    assert_eq!(trail::app::anchor::label(&state), None);
+}
+
+/// With `anchor_scope = "shared"` one anchor serves every tab.
+#[test]
+fn a_shared_anchor_follows_into_new_tabs() {
+    use trail::actions::{apply, Action};
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join("a")).unwrap();
+    let mut state = AppState::new(dir.path().join("a")).unwrap();
+    state.launch_dir = trail::pathfmt::canonicalize(dir.path()).unwrap();
+    state.config.set_value("anchor_scope", "shared").unwrap();
+
+    run_command(&mut state, "anchor");
+    apply(Action::NewTab, &mut state).unwrap();
+    assert_eq!(
+        trail::app::anchor::label(&state).as_deref(),
+        Some("anchor: a")
+    );
+}

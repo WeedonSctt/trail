@@ -107,6 +107,7 @@ const ALIASES: &[(&str, &str)] = &[
     ("sort_reverse", "navigation"),
     ("dirs_first", "navigation"),
     ("entry_details", "navigation"),
+    ("anchor_scope", "navigation"),
     ("scroll_margin", "navigation"),
     ("image_protocol", "preview"),
     ("image_cell_width", "preview"),

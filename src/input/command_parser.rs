@@ -11,7 +11,7 @@
 //!
 //! verb    ::= "mkdir" | "touch" | "rename" | "mv" | "cp" | "git" | "set"
 //!           | "sort" | "bookmark" | "jump" | "unmark" | "config" | "plugin"
-//!           | "term"
+//!           | "term" | "anchor"
 //! ```
 //!
 //! Parsing only validates shape; what a command does is `actions::mod`'s
@@ -79,6 +79,12 @@ pub enum ParsedCommand {
     Bookmark(String),
     /// Jump to a previously saved bookmark: `:jump <name>`.
     Jump(String),
+    /// `:anchor` makes the current folder the base `yr` measures from;
+    /// `:anchor reset` returns to the launch folder.
+    Anchor {
+        /// `:anchor reset`.
+        reset: bool,
+    },
     /// Run a custom plugin action: `:plugin <name> [arg]`.
     Plugin { name: String, arg: String },
     /// Drive the terminal panel: `:term`, `:term new [profile]`,
@@ -275,6 +281,14 @@ pub fn parse(buffer: &str, is_shell: bool) -> Result<ParsedCommand, ParseError> 
             Ok(ParsedCommand::Bookmark(name))
         }
 
+        "anchor" => match rest.trim() {
+            "" => Ok(ParsedCommand::Anchor { reset: false }),
+            "reset" => Ok(ParsedCommand::Anchor { reset: true }),
+            other => Err(ParseError::InvalidArgument(format!(
+                "anchor: '{other}' is not an option — :anchor, or :anchor reset"
+            ))),
+        },
+
         "jump" | "j" => {
             // :jump <name> — name is required.
             let name = rest.trim();
@@ -438,7 +452,7 @@ pub fn completions_with_sources(
         let prefix = trimmed;
         let verbs = [
             "mkdir", "touch", "rename", "mv", "cp", "git", "set", "sort", "bookmark", "jump",
-            "unmark", "config", "plugin", "term",
+            "unmark", "config", "plugin", "term", "anchor",
         ];
         return verbs
             .iter()
@@ -1255,8 +1269,8 @@ mod tests {
         assert_eq!(
             got,
             vec![
-                "bookmark", "config", "cp", "git", "jump", "mkdir", "mv", "plugin", "rename",
-                "set", "sort", "term", "touch", "unmark",
+                "anchor", "bookmark", "config", "cp", "git", "jump", "mkdir", "mv", "plugin",
+                "rename", "set", "sort", "term", "touch", "unmark",
             ]
         );
     }
