@@ -120,6 +120,9 @@ test itself).
 | 42 | Sixel stalls the file list on each move | moving through images in Windows Terminal hitches briefly | **planned** — §2.33 |
 | 43 | Sixel chosen by itself in Windows Terminal | images need `:set image_protocol sixel` there | **dropped** — the maintainer uses WezTerm, and `:set image_protocol sixel` covers Windows Terminal; §2.34 |
 | 44 | `:anchor` makes the current folder the base for relative paths | `yr` is always relative to where Trail started | **planned** — per tab by default, `Ctrl+C` unaffected; §2.35 |
+| 45 | The preview jumps two rows past a wrapped line | scrolling moves a whole line, however many rows it takes | **planned** — cause found; §2.36 |
+| 46 | The status bar message disappears at the next key | a message is easy to lose before reading it | **planned** — to settle with the status bar layout; §2.37 |
+| 47 | `:cd` goes to a typed or pasted path | a path in the clipboard has to be walked to by hand | **planned** — §2.38 |
 
 ---
 
@@ -1542,6 +1545,10 @@ Not built: the fix below rests on how ConPTY forwards titles, which cannot be ch
 and writing two titles back to back may be coalesced by ConPTY into the same dropped one.
 It needs a reproduction in the maintainer's WezTerm first.
 
+**Retest first (2026-12-23).** The cause suspected here is ConPTY's copy of the title, and
+§2.28.6 found WezTerm's own early-2024 ConPTY at fault for other things. With its
+`conpty.dll` and `OpenConsole.exe` renamed, see whether `!` still blanks the title.
+
 
 Trail forgets its title after a `!` command and writes it again on the next frame, which is
 correct. The blank comes from the child (an inner Trail blanks the title on exit). ConPTY
@@ -1611,6 +1618,12 @@ following text is drawn in the wrong columns, into the left panel. Ratatui and t
 disagree on the width of the combined character. Not reported in the notes; found while
 reading the screenshots. Fix to be designed: likely normalise or strip zero-width combining
 marks in the preview text, or make ratatui's width agree with the terminal's.
+
+**Retest first (2026-12-23).** The screenshot dates from 2026-11-25, when WezTerm still ran
+its own early-2024 console layer, which §2.28.6 later showed to be at fault for other
+things. ratatui counts `о́` as one cell, as WezTerm does; an older ConPTY that gives the
+combining accent a cell of its own would push the rest of the line right exactly as seen.
+Check again with WezTerm's `conpty.dll` and `OpenConsole.exe` renamed before designing a fix.
 
 ### 2.29 `:rename` keeps the extension
 
@@ -1751,6 +1764,57 @@ from then on. The status bar shows it while it differs from the launch folder, a
   means leave without moving the shell; `q` already leaves it wherever Trail is.
 - It changes `yr`, and later features that need a base folder the same way, a git view
   for instance.
+
+### 2.36 The preview jumps two rows past a wrapped line (cause found)
+
+Reported 2026-12-23: scrolling the preview (`J`/`K`, `Shift+↓`/`Shift+↑`) past a line that
+wraps onto two rows of the pane moves the view two rows at once. The scroll offset
+(`PreviewSlot::scroll`) counts logical lines, not rows: `scroll_preview_lines(1)` makes the
+next line the top one, so a line wrapped over two or three rows leaves the screen in one
+step. `preview_panel` was built that way on purpose, slicing the content from the top line
+so each frame's work stays proportional to the pane, and the page and limit arithmetic
+(`lines_visible_from`, `max_scroll`) already count rows through
+`PreviewContent::display_rows`.
+
+**Fix.** Keep the top line and add the row within it: `scroll` stays the top logical line,
+and a new `scroll_row` says how many of its wrapped rows are scrolled off. A one-step scroll
+moves one row, which moves to the next line only past the line's last row; the panel still
+slices from the top line and skips `scroll_row` rows of it with `Paragraph::scroll`. Pages,
+`max_scroll` and the footer count the same rows they do today. The line-number gutter shows
+the number only on a line's first row, so a line scrolled half off keeps no number at the top.
+
+### 2.37 The status bar message disappears at the next key (as designed, to change)
+
+Reported 2026-12-23: a message in the status bar (`yanked: …`, an error, a finished copy) is
+gone as soon as any key is pressed, even `j`, so it is easy to lose one before reading it.
+That is deliberate today: `handle_key` in `main.rs` calls `state.clear_notice()` on every key
+press, before the key's own action, so a notice never follows the user into places it has
+nothing to do with.
+
+**Proposed, to settle with the status bar layout:**
+- **Errors stay** until `Esc` or the next message, whatever keys are pressed.
+- **Other messages stay a minimum time,** about 3 seconds, before a key can clear them, then
+  go at the next key as now. Moving does not dismiss a message younger than that.
+- **`:messages`** lists the last 20 messages of the session with their time, so one cleared
+  too soon can be read again.
+
+### 2.38 `:cd` goes to a typed or pasted path
+
+Proposed by the maintainer 2026-12-23, for when the path is already somewhere else, in the
+clipboard for instance (`Ctrl+V` pastes into the command line).
+
+- `:cd <path>` takes an absolute path, one relative to the current folder, `~`, `..`, and
+  `@name` for a bookmark, the same as other commands that take a destination.
+- **A file's path** goes to its folder and selects the file, so a copied file path works
+  as is.
+- **Quotes around it are dropped,** since Windows' "Copy as path" adds them, and so is
+  surrounding white space. Both `/` and `\` work on Windows.
+- `:cd -` goes back to the previous folder, as in a shell. `:cd` alone goes to the folder
+  Trail started in (or the anchor, §2.35, once it exists).
+- It counts as a jump, like `:jump`, so `U` returns to where `:cd` was typed and `u` steps
+  back through the history.
+- A path that does not exist leaves Trail where it is, with `no such folder: <path>` in the
+  status bar.
 
 ---
 
