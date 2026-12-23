@@ -4,6 +4,7 @@
 //! history, tabs, and the dirty flag that drives rendering.
 
 pub mod anchor;
+pub mod deep_search;
 pub mod git_view;
 pub mod history;
 pub mod marks;

@@ -84,7 +84,7 @@ src/
                    session (one shell: pty + threads), keys, profile, busy
   app/             state.rs (AppState), mode.rs, history.rs, tabs.rs, sort.rs, scroll.rs,
                    git_view.rs (the `gi` status-bar view), anchor.rs (`:anchor`, the base of `yr`),
-                   messages.rs (how long a message lasts, `:messages`),
+                   messages.rs (how long a message lasts, `:messages`), deep_search.rs (`/@…`),
                    marks.rs (the mark set, shared by every tab)
   ui/              mod.rs (render entry), nav_panel, preview_panel, tab_panel, terminal_panel,
                    status_bar, messages_panel, theme

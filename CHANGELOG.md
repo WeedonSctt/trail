@@ -45,6 +45,10 @@ the commits said rather than what the users saw.
   selects the file; quotes from Windows' "Copy as path" are dropped; `~`, `..` and `@name`
   work; `:cd -` goes back and `:cd` alone goes to the anchor. It counts as a jump, so `U`
   returns.
+- **Find a file anywhere below the current folder: `/@name`.** A search starting with `@`
+  matches every path below the current folder instead of the folder itself, skipping what
+  `.gitignore` excludes. Matches fill in as the tree is walked, and `Enter` goes to the
+  match's folder with it selected; `U` comes back.
 - **`:messages` lists the session's last 20 messages** with their time.
 - **A plugin API that can do things.** Plugins could only watch and log; they can
   now read the selection, the listing and the config (`trail.selection()`,

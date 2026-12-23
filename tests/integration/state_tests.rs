@@ -1796,3 +1796,38 @@ fn messages_last_and_can_be_listed() {
     let texts: Vec<&str> = state.messages.entries().map(|m| m.text.as_str()).collect();
     assert_eq!(texts, vec!["yanked: a.txt", "rename: in use"]);
 }
+
+/// `/@name` finds a file below the current folder; `Enter` goes to its folder
+/// with it selected, and `U` returns.
+#[test]
+fn a_deep_search_pick_is_reached_and_u_returns() {
+    use trail::actions::{apply, Action};
+    let dir = tempfile::tempdir().unwrap();
+    let deep = dir.path().join("one").join("two");
+    std::fs::create_dir_all(&deep).unwrap();
+    std::fs::write(deep.join("target_file.md"), b"").unwrap();
+    std::fs::write(deep.join("other.md"), b"").unwrap();
+    let mut state = AppState::new(dir.path().to_owned()).unwrap();
+    let start = state.cwd.clone();
+
+    apply(Action::EnterSearch, &mut state).unwrap();
+    for ch in "@target".chars() {
+        apply(Action::SearchAppendChar(ch), &mut state).unwrap();
+    }
+    assert!(state.is_deep_result());
+    assert_eq!(
+        state.selected_entry().unwrap().file_name,
+        "one/two/target_file.md"
+    );
+
+    apply(Action::SearchConfirm, &mut state).unwrap();
+    assert!(state.cwd.ends_with("two"), "{:?}", state.cwd);
+    assert_eq!(state.selected_entry().unwrap().file_name, "target_file.md");
+    assert!(
+        state.deep.active().is_none(),
+        "the walk stops with the search"
+    );
+
+    apply(Action::ReturnFromJump, &mut state).unwrap();
+    assert_eq!(state.cwd, start);
+}

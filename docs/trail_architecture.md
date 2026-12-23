@@ -78,6 +78,7 @@ The rows above describe what each component is for. This table names the files t
 | `src/app/mode.rs` | `Mode`: Navigation, Visual, Search, Command, Tabs |
 | `src/app/anchor.rs` | The anchor `yr` measures from: per tab or shared (`[navigation] anchor_scope`), set by `ga` / `:anchor`, and its status-bar label |
 | `src/app/messages.rs` | How long a status-bar message lasts (errors until `Esc`, others at least 3 s) and the log `:messages` lists |
+| `src/app/deep_search.rs` | Deep search (`/@…`): walks below the current folder with `ignore` on the blocking pool, matches with `nucleo`'s threaded matcher, streams the best 500 into the list |
 | `src/app/git_view.rs` | The git view (`gi`): its switch, the per-path cache of last commits, and the status-bar line that drops parts as the width shrinks |
 | `src/app/history.rs` | The back/forward directory stack behind `u` / `Ctrl-r` |
 | `src/app/tabs.rs` | `TabState`: each tab's own directory, entries, selection, history and sort |

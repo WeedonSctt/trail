@@ -344,6 +344,17 @@ Movement therefore uses keys that are not text:
 - `Backspace` / `Ctrl-h`: Delete the last character of the search query
 - `Ctrl-v`: Add the last thing you yanked in Trail to the query
 
+### Finding a file anywhere below
+
+Start the query with `@` to search everything below the current directory instead of the
+directory itself: `/@state.rs` finds `src/app/state.rs` however deep it is. The list shows
+each match's path below the current directory, best match first, and fills in as the tree
+is walked; the status bar counts matches and paths walked (`12 of 4 302…`). What
+`.gitignore` excludes is skipped, and so are hidden files unless they are shown, so
+`node_modules`, `target` and `.git` do not drown the list. The walk stops after 200 000
+paths. `Enter` goes to the match's folder with the match selected; it counts as a jump, so
+`U` brings you back to where you searched.
+
 ## 4. Command Mode
 
 Command mode allows you to execute powerful filesystem operations and shell commands. Type `:` to enter Command Mode.

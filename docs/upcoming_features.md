@@ -123,7 +123,7 @@ test itself).
 | 45 | The preview jumps two rows past a wrapped line | scrolling moves a whole line, however many rows it takes | **planned** — cause found; §2.36 |
 | 46 | The status bar message disappears at the next key | a message is easy to lose before reading it | **built, on `main`, unreleased** — §2.37 |
 | 47 | `:cd` goes to a typed or pasted path | a path in the clipboard has to be walked to by hand | **built, on `main`, unreleased** — §2.38 |
-| 48 | Find a file anywhere below the current folder | finding a deep file means walking back up and running `!fzf`, whose pick Trail then ignores | **proposed** — to settle; §2.39 |
+| 48 | Find a file anywhere below the current folder | finding a deep file means walking back up and running `!fzf`, whose pick Trail then ignores | **built, on `main`, unreleased** — `/@…`; §2.39 |
 
 ---
 
@@ -1874,6 +1874,20 @@ to settle:
   `C:\` bounded.
 - `Enter` goes to the pick's folder and selects it, counted as a jump, so `U` returns.
 - Two new dependencies, to justify in the commit as `CLAUDE.md` §5 asks.
+
+**Built 2026-12-23** (`app/deep_search.rs`), as proposed, with the open point settled by the
+implementer since the maintainer asked for the plan to be finished without them: the prefix
+is `@`, the maintainer's suggestion. In search mode it cannot be confused with a bookmark,
+which only destinations take. A query that really starts with `@` in the current folder is
+the one thing given up. Details:
+
+- `ignore` (0.4.32, the newest that builds with the crate's minimum Rust) walks on the
+  blocking pool, honouring `.gitignore` even outside a repository, and skipping hidden
+  entries unless hidden files are shown. `nucleo`'s threaded matcher (two threads) ranks
+  the paths as they arrive; the event loop takes its progress on `WorkerMsg::DeepSearchTick`.
+- The list shows the best 500; the status bar counts all matches and paths walked.
+- `Enter` on a match always goes to its folder and selects it, a folder match included,
+  rather than opening a file in the editor as `/` does.
 
 The alternative, an fzf plugin, needs the plugin API (`feat/plugins`, not yet on `main`) to
 gain a way to run a command, read what it prints and navigate there. It would serve people

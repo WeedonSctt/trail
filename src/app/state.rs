@@ -373,6 +373,10 @@ pub struct FilterState {
     /// Match scores parallel to `matches`. `scores[i]` is the score for
     /// `matches[i]`.
     pub scores: Vec<u32>,
+    /// For a deep search (a query starting with `@`), the matches found below
+    /// the current folder, best first, which the list shows instead of
+    /// `matches`. See [`crate::app::deep_search`].
+    pub found: Option<Vec<Entry>>,
 }
 
 // ── Status bar state ──────────────────────────────────────────────────────────
@@ -593,6 +597,8 @@ pub struct AppState {
     /// The git view (`gi`): whether it is showing, and the history it has
     /// looked up.
     pub git_view: crate::app::git_view::GitView,
+    /// The deep search (`/@…`) running, if any.
+    pub deep: crate::app::deep_search::DeepSlot,
     /// Entries marked for a paste, move, copy or delete. One set for every
     /// tab, so marks made in one can be pasted from another.
     pub marks: crate::app::marks::MarkSet,
@@ -686,6 +692,7 @@ impl AppState {
             transfers: crate::actions::transfer::Transfers::default(),
             deletions: crate::actions::deletion::Deletions::default(),
             git_view: crate::app::git_view::GitView::default(),
+            deep: crate::app::deep_search::DeepSlot::default(),
             marks: crate::app::marks::MarkSet::default(),
             stats: crate::summary::SessionStats::default(),
             settings: crate::config::persist::SessionSettings::default(),
@@ -707,10 +714,17 @@ impl AppState {
     /// An empty query matches all entries (no score order; original listing
     /// order is preserved).
     pub fn apply_filter(&mut self, query: String) {
+        if let Some(needle) = query.strip_prefix('@') {
+            let found = self.deep.query(&self.cwd, self.show_hidden, needle);
+            self.set_deep_results(query, found);
+            return;
+        }
+        self.deep.stop();
         let mut filter = FilterState {
             query: query.clone(),
             matches: Vec::new(),
             scores: Vec::new(),
+            found: None,
         };
 
         if query.is_empty() {
@@ -770,7 +784,48 @@ impl AppState {
     /// filter it counts rows of the full listing. Clearing the filter alone
     /// would leave the cursor on whatever entry sits at that row, losing the
     /// one the search found. Does not change `mode`. A no-op without a filter.
+    /// Shows `found` as the matches of the deep search `query`, selecting the
+    /// best.
+    fn set_deep_results(&mut self, query: String, found: Vec<Entry>) {
+        self.selected = 0;
+        self.filter = Some(FilterState {
+            query: query.clone(),
+            matches: Vec::new(),
+            scores: Vec::new(),
+            found: Some(found),
+        });
+        if let Mode::Search {
+            query: q,
+            matches: m,
+        } = &mut self.mode
+        {
+            *q = query;
+            m.clear();
+        }
+        self.dirty = true;
+    }
+
+    /// Takes a deep search's progress after its walk or matcher woke the
+    /// event loop. The selection stays on the same row, within the new list.
+    pub fn refresh_deep_search(&mut self) {
+        let Some(found) = self.deep.refresh() else {
+            return;
+        };
+        if let Some(filter) = self.filter.as_mut().filter(|f| f.found.is_some()) {
+            self.selected = self.selected.min(found.len().saturating_sub(1));
+            filter.found = Some(found);
+            self.dirty = true;
+        }
+    }
+
+    /// Whether the selection is a deep search's match, from below the current
+    /// folder, rather than an entry of the folder itself.
+    pub fn is_deep_result(&self) -> bool {
+        self.filter.as_ref().is_some_and(|f| f.found.is_some())
+    }
+
     pub fn clear_filter(&mut self) {
+        self.deep.stop();
         if self.filter.is_none() {
             return;
         }
@@ -784,6 +839,9 @@ impl AppState {
     /// when no filter is active.
     pub fn filtered_count(&self) -> usize {
         match &self.filter {
+            Some(FilterState {
+                found: Some(found), ..
+            }) => found.len(),
             Some(f) => f.matches.len(),
             None => self.visible_count(),
         }
@@ -798,6 +856,9 @@ impl AppState {
     pub fn filtered_entries(&self) -> impl Iterator<Item = (usize, &Entry)> {
         // Return a concrete `Vec` iterator so both branches have the same type.
         let pairs: Vec<(usize, &Entry)> = match &self.filter {
+            Some(FilterState {
+                found: Some(found), ..
+            }) => found.iter().enumerate().collect(),
             Some(f) => f
                 .matches
                 .iter()

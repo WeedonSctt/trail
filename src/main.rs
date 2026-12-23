@@ -225,6 +225,8 @@ async fn run() -> Result<()> {
     state.deletions.attach(worker_tx.clone());
     // The git view looks up last commits on the blocking pool.
     state.git_view.attach(worker_tx.clone());
+    // A deep search (`/@…`) wakes the loop as matches arrive.
+    state.deep.attach(worker_tx.clone());
 
     // Set up the git cache (shared between the UI thread and worker tasks).
     let git_cache = workers::git::new_cache();

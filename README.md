@@ -360,7 +360,7 @@ While anything is marked, `:mv`, `:cp` and `dd` act on the marks instead of the 
 
 | Key | Action |
 |---|---|
-| `/` | Enter Search mode |
+| `/` | Enter Search mode; start the query with `@` (`/@name`) to find a file anywhere below the current directory |
 | `:` | Enter Command mode |
 | `@` | Repeat the last file operation — a `:`/`!` command, `dd`, `pp` or `pm` — on the current selection or marks |
 | `q` | Quit — your shell cd's here if the wrapper is sourced |
