@@ -457,8 +457,8 @@ with a patch release, and annotate the bad release's notes with a pointer to the
 
   When the maintainer says the RAM is in, delete `.cargo/config.toml` and this entry. The
   `.gitignore` line can stay.
-- Released: **v1.19.1**, from `main`, which is current and pushed. Also on crates.io as
-  `trail-fm` (1.11.1 through 1.19.1, skipping 1.14.0, which never reached it, and 1.18.0,
+- Released: **v1.19.2**, from `main`, which is current and pushed. Also on crates.io as
+  `trail-fm` (1.11.1 through 1.19.2, skipping 1.14.0, which never reached it, and 1.18.0,
   tagged but never released: its release build failed a test).
 - The Homebrew tap (`WeedonSctt/homebrew-trail`), the Scoop bucket
   (`WeedonSctt/trail-scoop-bucket`) and the AUR package **do not exist** (checked
