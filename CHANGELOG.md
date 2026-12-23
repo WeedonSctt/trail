@@ -102,6 +102,8 @@ the commits said rather than what the users saw.
 - `:term close` could close the wrong shell, if the one it asked about ended by itself before
   you answered.
 
+## [1.17.0] - 2026-12-22
+
 ### Changed
 
 - **Deleting runs in the background, with progress.** A large `dd` used to freeze Trail
@@ -505,7 +507,8 @@ the commits said rather than what the users saw.
   itself, and gives up its room to the directory name on a panel too narrow for
   both.
 
-[Unreleased]: https://github.com/WeedonSctt/trail/compare/v1.16.0...HEAD
+[Unreleased]: https://github.com/WeedonSctt/trail/compare/v1.17.0...HEAD
+[1.17.0]: https://github.com/WeedonSctt/trail/compare/v1.16.0...v1.17.0
 [1.16.0]: https://github.com/WeedonSctt/trail/compare/v1.15.2...v1.16.0
 [1.15.2]: https://github.com/WeedonSctt/trail/compare/v1.15.1...v1.15.2
 [1.15.1]: https://github.com/WeedonSctt/trail/compare/v1.15.0...v1.15.1
