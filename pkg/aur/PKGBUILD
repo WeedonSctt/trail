@@ -11,7 +11,7 @@
 #   paru -S trail
 #
 # NOTE ON SHA256 DIGESTS:
-#   The sha256sum values below are the v1.19.1 digests, from its checksums.txt.
+#   The sha256sum values below are the v1.19.2 digests, from its checksums.txt.
 #   On every version bump they must be refreshed alongside `pkgver` — read the
 #   new values from that release's checksums.txt, or run `sha256sum` against
 #   each downloaded archive, then regenerate .SRCINFO.
@@ -24,7 +24,7 @@
 #
 
 pkgname=trail
-pkgver=1.19.2
+pkgver=1.19.3
 pkgrel=1
 pkgdesc="Terminal-first workspace for navigating, inspecting and acting on the filesystem"
 arch=("x86_64" "aarch64")
@@ -39,9 +39,9 @@ options=(!debug)
 source_x86_64=("trail-v${pkgver}-x86_64-unknown-linux-gnu.tar.gz::https://github.com/WeedonSctt/trail/releases/download/v${pkgver}/trail-v${pkgver}-x86_64-unknown-linux-gnu.tar.gz")
 source_aarch64=("trail-v${pkgver}-aarch64-unknown-linux-gnu.tar.gz::https://github.com/WeedonSctt/trail/releases/download/v${pkgver}/trail-v${pkgver}-aarch64-unknown-linux-gnu.tar.gz")
 
-# Filled from the v1.19.1 checksums.txt.
-sha256sums_x86_64=("95e0aecf8ced8d4bf6bb45003bf9cbc498e1bdbc79c7ab1f93a58afaef85181a")
-sha256sums_aarch64=("27c30705530112559fb081a60fa25c71eec767c5cd94c1ad2d91f89fcefa2066")
+# Filled from the v1.19.2 checksums.txt.
+sha256sums_x86_64=("eb4acfd995ab2eca9962bf84c0807f9d0b9aefcd2d5c920ff6991eb0a6436fb7")
+sha256sums_aarch64=("710d051300de9e94f77968240ec36655d64e4fe586b4935a6ac4696405bca189")
 
 install=trail.install
 

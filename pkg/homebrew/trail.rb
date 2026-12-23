@@ -10,7 +10,7 @@
 ## guidelines.
 ##
 ## NOTE ON SHA256 DIGESTS:
-##   The sha256 values below are the v1.19.1 digests, from its checksums.txt.
+##   The sha256 values below are the v1.19.2 digests, from its checksums.txt.
 ##   On every version bump they must be refreshed alongside `version` — read
 ##   the new values from that release's checksums.txt, or run `shasum -a 256`
 ##   (macOS) / `sha256sum` (Linux) against each downloaded archive.
@@ -25,7 +25,7 @@
 class Trail < Formula
   desc "Terminal-first workspace for navigating, inspecting and acting on the filesystem"
   homepage "https://github.com/WeedonSctt/trail"
-  version "1.19.2"
+  version "1.19.3"
   license "MIT"  # Update to match the actual LICENSE file when added.
 
   # ── Platform-specific source archives ─────────────────────────────────────
@@ -35,12 +35,12 @@ class Trail < Formula
   on_macos do
     on_arm do
       url "https://github.com/WeedonSctt/trail/releases/download/v#{version}/trail-v#{version}-aarch64-apple-darwin.tar.gz"
-      sha256 "b9b4f3de824502a153f9b0914e3bca67a4963b6c15d5bf97c476d4fc61ad78c9"
+      sha256 "055609bade853147e9a492caf4e5a9858a840538d70b63e9430925fa614ace36"
     end
 
     on_intel do
       url "https://github.com/WeedonSctt/trail/releases/download/v#{version}/trail-v#{version}-x86_64-apple-darwin.tar.gz"
-      sha256 "24ca065619c2345725bc889f63f32d6ee4570ab7e5a15e7a60d3a9b0231882ae"
+      sha256 "de3985fd2c73dd617acb24c70a460913b22acd0540cb556ce167b93f8e084c1f"
     end
   end
 
