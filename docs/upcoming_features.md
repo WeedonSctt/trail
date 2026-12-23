@@ -111,7 +111,7 @@ test itself).
 | 33 | `:rename` leaves the cursor on the old row | the cursor may point at another file afterwards | **shipped in v1.15.2** — confirmed in WezTerm; §2.28.4 |
 | 34 | A `!` command can blank the terminal tab title in WezTerm | the title does not come back | **resolved** — no longer seen once WezTerm's old console files were renamed (2026-12-23); §2.28.5 |
 | 35 | A tiny image is drawn outside the preview panel | a few-pixel image lands in the bottom-right corner | **planned** — cause not found yet; §2.28.6 |
-| 36 | Preview lines shift sideways after a combining accent | text after `моло́ко́` is drawn in the wrong columns, into the left panel | **planned** — still seen with the system's console layer (2026-12-23); §2.28.7 |
+| 36 | Preview lines shift sideways after a combining accent | text after `моло́ко́` is drawn in the wrong columns, into the left panel | **fixed on `main`, unreleased** — accents composed or dropped; not hand-tested; §2.28.7 |
 | 37 | `:rename` keeps the extension unless a new one is given, with `\.` for a plain dot | renaming means retyping the extension | **shipped in v1.16.0** — confirmed by the maintainer; §2.29 |
 | 38 | Deleting runs in the background, with progress and a clearer prompt | Trail freezes during a large delete, with no sign it is working | **shipped in v1.17.0** — confirmed by the maintainer; §2.30 |
 | 39 | A clipboard inside Trail where there is no system clipboard | `ya`/`yn`/`yc` fail without a desktop | **shipped in v1.18.1** — confirmed by the maintainer; §2.31 |
@@ -120,7 +120,7 @@ test itself).
 | 42 | Sixel stalls the file list on each move | moving through images in Windows Terminal hitches briefly | **planned** — §2.33 |
 | 43 | Sixel chosen by itself in Windows Terminal | images need `:set image_protocol sixel` there | **dropped** — the maintainer uses WezTerm, and `:set image_protocol sixel` covers Windows Terminal; §2.34 |
 | 44 | `:anchor` makes the current folder the base for relative paths | `yr` is always relative to where Trail started | **built, on `main`, unreleased** — per tab by default, `Ctrl+C` unaffected; §2.35 |
-| 45 | The preview jumps two rows past a wrapped line | scrolling moves a whole line, however many rows it takes | **planned** — cause found; §2.36 |
+| 45 | The preview jumps two rows past a wrapped line | scrolling moves a whole line, however many rows it takes | **fixed on `main`, unreleased** — not hand-tested; §2.36 |
 | 46 | The status bar message disappears at the next key | a message is easy to lose before reading it | **built, on `main`, unreleased** — §2.37 |
 | 47 | `:cd` goes to a typed or pasted path | a path in the clipboard has to be walked to by hand | **built, on `main`, unreleased** — §2.38 |
 | 48 | Find a file anywhere below the current folder | finding a deep file means walking back up and running `!fzf`, whose pick Trail then ignores | **built, on `main`, unreleased** — `/@…`; §2.39 |
@@ -1624,6 +1624,14 @@ disagree on the width of the combined character. Not reported in the notes; foun
 reading the screenshots. Fix to be designed: likely normalise or strip zero-width combining
 marks in the preview text, or make ratatui's width agree with the terminal's.
 
+**Fixed 2026-12-23** in `preview::provider::sanitize`, which every previewed line passes
+through: the line is composed (NFC), so `e` + U+0301 becomes the single `é`, and any
+zero-width mark left over (canonical combining class above zero) is dropped, so `о́` shows as
+`о`. Spacing marks, which take a column, stay. The cost is a lost stress mark or diacritic
+where Unicode has no precomposed letter; scripts that rely on non-spacing marks (some Indic
+vowel signs) lose them in the preview. File names in the list are not changed. Tested with
+unit tests, not in the maintainer's WezTerm.
+
 **Retest first (2026-12-23).** The screenshot dates from 2026-11-25, when WezTerm still ran
 its own early-2024 console layer, which §2.28.6 later showed to be at fault for other
 things. ratatui counts `о́` as one cell, as WezTerm does; an older ConPTY that gives the
@@ -1809,6 +1817,12 @@ moves one row, which moves to the next line only past the line's last row; the p
 slices from the top line and skips `scroll_row` rows of it with `Paragraph::scroll`. Pages,
 `max_scroll` and the footer count the same rows they do today. The line-number gutter shows
 the number only on a line's first row, so a line scrolled half off keeps no number at the top.
+
+**Fixed 2026-12-23**, as planned: `PreviewSlot::scroll_row`, `PreviewSlot::step_rows`. A
+one-step scroll moves one row, and stops once the content's end is on the pane's last row.
+Pages and jumps to an edge still land on a line's first row. The line number is part of the
+line's first row, so a line scrolled half off shows none at the top, as specified. Tested
+against `TestBackend`, not by hand.
 
 ### 2.37 The status bar message disappears at the next key (as designed, to change)
 

@@ -189,6 +189,13 @@ pub struct PreviewSlot {
     /// rather than offsetting a `Paragraph`. The limits it is clamped to do
     /// count wrapped rows — see [`Self::viewport_width`].
     pub scroll: usize,
+    /// How many wrapped rows of line `scroll` are scrolled off the top.
+    ///
+    /// A one-step scroll moves one row, so a line wrapped over several rows
+    /// leaves the pane a row at a time rather than all at once; the renderer
+    /// still slices from line `scroll` and skips these rows of it. Pages and
+    /// jumps to an edge land on a line's first row and reset it to zero.
+    pub scroll_row: usize,
     /// Height in rows of the pane's interior, recorded by the render pass.
     ///
     /// Only the renderer knows the pane size, so it writes this on every frame
@@ -246,6 +253,7 @@ impl PreviewSlot {
         if self.for_path != path {
             self.for_path = path.to_path_buf();
             self.scroll = 0;
+            self.scroll_row = 0;
             self.truncated = false;
         }
         self.generation
@@ -321,7 +329,69 @@ impl PreviewSlot {
         if self.content.scrollable_len().is_none() {
             return;
         }
-        self.scroll = self.scroll.min(self.max_scroll());
+        let max = self.max_scroll();
+        if self.scroll > max {
+            self.scroll = max;
+            self.scroll_row = 0;
+        }
+        // A narrower pane may have left fewer rows in the top line.
+        if self.scroll_row >= self.content.display_rows(self.scroll, self.viewport_width) {
+            self.scroll_row = 0;
+        }
+    }
+
+    /// Rows from the pane's top to the end of the content at the current
+    /// position, counted only until they pass `limit`.
+    fn rows_below(&self, limit: usize) -> usize {
+        let len = self.content.scrollable_len().unwrap_or(0);
+        if self.scroll >= len {
+            return 0;
+        }
+        let mut rows = self
+            .content
+            .display_rows(self.scroll, self.viewport_width)
+            .saturating_sub(self.scroll_row);
+        for index in self.scroll + 1..len {
+            if rows > limit {
+                break;
+            }
+            rows += self.content.display_rows(index, self.viewport_width);
+        }
+        rows
+    }
+
+    /// Scrolls by `delta` wrapped rows, positive for down, stopping once the
+    /// content's end is on the pane's last row or the start is at the top.
+    /// Returns whether anything moved.
+    pub fn step_rows(&mut self, delta: isize) -> bool {
+        if self.content.scrollable_len().is_none() || self.viewport_height == 0 {
+            return false;
+        }
+        let mut moved = false;
+        for _ in 0..delta.unsigned_abs() {
+            if delta > 0 {
+                if self.rows_below(self.viewport_height) <= self.viewport_height {
+                    break;
+                }
+                let rows = self.content.display_rows(self.scroll, self.viewport_width);
+                if self.scroll_row + 1 < rows {
+                    self.scroll_row += 1;
+                } else {
+                    self.scroll += 1;
+                    self.scroll_row = 0;
+                }
+            } else if self.scroll_row > 0 {
+                self.scroll_row -= 1;
+            } else if self.scroll > 0 {
+                self.scroll -= 1;
+                let rows = self.content.display_rows(self.scroll, self.viewport_width);
+                self.scroll_row = rows.saturating_sub(1);
+            } else {
+                break;
+            }
+            moved = true;
+        }
+        moved
     }
 
     /// The scroll offset one page down from `from`: the lines on screen less
@@ -342,18 +412,6 @@ impl PreviewSlot {
         let end = from.saturating_add(PAGE_OVERLAP_LINES).min(len);
         let target = end.saturating_sub(self.lines_fitting_before(end));
         target.min(from.saturating_sub(1))
-    }
-}
-
-/// Offsets `base` by `delta`, saturating at zero instead of wrapping.
-///
-/// `usize` cannot hold a negative intermediate, so an upward scroll past the
-/// first line must clamp rather than underflow.
-fn offset_by(base: usize, delta: isize) -> usize {
-    if delta >= 0 {
-        base.saturating_add(delta as usize)
-    } else {
-        base.saturating_sub(delta.unsigned_abs())
     }
 }
 
@@ -1140,7 +1198,10 @@ impl AppState {
     /// `dirty` — when the content does not scroll (an image or a placeholder)
     /// or is already at the requested edge.
     pub fn scroll_preview_lines(&mut self, delta: isize) {
-        self.set_preview_scroll(offset_by(self.preview.scroll, delta));
+        // By wrapped rows: a long line leaves the pane a row at a time.
+        if self.preview.step_rows(delta) {
+            self.dirty = true;
+        }
     }
 
     /// Scrolls the preview pane by `pages` screenfuls, positive for down.
@@ -1180,8 +1241,9 @@ impl AppState {
             return;
         }
         let new = target.min(self.preview.max_scroll());
-        if new != self.preview.scroll {
+        if new != self.preview.scroll || self.preview.scroll_row != 0 {
             self.preview.scroll = new;
+            self.preview.scroll_row = 0;
             self.dirty = true;
         }
     }

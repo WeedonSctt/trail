@@ -1136,3 +1136,29 @@ async fn the_git_view_replaces_the_status_bar_until_esc() {
     assert!(!state.git_view.is_on(), "Esc closes the view");
     assert_eq!(state.marks.len(), 1, "and leaves the marks alone");
 }
+
+/// One step down off a wrapped first line moves one row: the line's number
+/// (on its first row) goes, its end stays on screen.
+#[tokio::test]
+async fn one_step_scrolls_one_row_of_a_wrapped_line() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut body = format!("START {} TAILMARK\n", "word ".repeat(30));
+    body.push_str(&(2..=200).map(|i| format!("short{i}\n")).collect::<String>());
+    fs::write(dir.path().join("wrapped.txt"), body).unwrap();
+    let mut state = AppState::new(dir.path().to_owned()).unwrap();
+
+    render_to_string(&mut state, 80, 24).await;
+    state.scroll_preview_lines(1);
+    let rendered = render_to_string(&mut state, 80, 24).await;
+
+    assert_eq!(state.preview.scroll, 0, "still on the first line");
+    assert_eq!(state.preview.scroll_row, 1);
+    assert!(
+        !rendered.contains("START"),
+        "its first row is off:\n{rendered}"
+    );
+    assert!(
+        rendered.contains("TAILMARK"),
+        "its end is still on:\n{rendered}"
+    );
+}
