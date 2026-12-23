@@ -29,6 +29,8 @@ the commits said rather than what the users saw.
 
 ## [Unreleased]
 
+## [1.19.3] - 2026-12-23
+
 ### Fixed
 
 - **The search box has a cursor.** `←`/`→` and `Home`/`End` move it, typing and `Ctrl-v`
@@ -537,7 +539,8 @@ every machine has a system clipboard. v1.18.1 is the same release with that test
   itself, and gives up its room to the directory name on a panel too narrow for
   both.
 
-[Unreleased]: https://github.com/WeedonSctt/trail/compare/v1.19.2...HEAD
+[Unreleased]: https://github.com/WeedonSctt/trail/compare/v1.19.3...HEAD
+[1.19.3]: https://github.com/WeedonSctt/trail/compare/v1.19.2...v1.19.3
 [1.19.2]: https://github.com/WeedonSctt/trail/compare/v1.19.1...v1.19.2
 [1.19.1]: https://github.com/WeedonSctt/trail/compare/v1.19.0...v1.19.1
 [1.19.0]: https://github.com/WeedonSctt/trail/compare/v1.18.1...v1.19.0
