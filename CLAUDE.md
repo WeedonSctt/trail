@@ -514,6 +514,11 @@ with a patch release, and annotate the bad release's notes with a pointer to the
   threads per account (one had 48 cores and about 80 threads to give), which is why
   `src/runtime.rs` caps Tokio's threads and `src/logging.rs` survives a refused thread: do not
   go back to `#[tokio::main]` or `tracing_appender::non_blocking`.
+- Both macOS release binaries are built on GitHub's Intel runner (`macos-15-intel`), the arm64
+  one cross-compiled with the Xcode SDK. The Apple Silicon runner (`macos-latest`) ran short of
+  capacity in December 2026 and GitHub cancelled release builds unstarted ("not acquired by
+  Runner of type hosted"); re-running the job sometimes helped, sometimes not. If GitHub retires
+  the Intel image, `mac-build-check.yml` (run by hand) tests a replacement without releasing.
 - All integration tests are one program, `tests/integration/main.rs`, because a program per
   file linked all of Trail thirteen times. A new suite needs a `mod` line there or it never
   runs (`autotests = false`). They share a process, so a test that changes process-wide state
