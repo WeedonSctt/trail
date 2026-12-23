@@ -12,16 +12,20 @@ probably newer; check the date first.
 
 | | |
 |---|---|
-| Current release | **v1.18.1**, released 2026-12-23 from `main` |
-| Published on | GitHub Releases (five platforms) and crates.io as `trail-fm` 1.18.1 |
+| Current release | **v1.19.0**, released 2026-12-23 from `main` |
+| Published on | GitHub Releases (five platforms) and crates.io as `trail-fm` 1.19.0 |
 | `main` | current, pushed, nothing uncommitted |
-| Unreleased changes | on `main`, not hand-tested: the git view (`gi`), `:anchor`, `:cd`, lasting messages and `:messages`, find below (`/@name`), and fixes for issues 35, 36, 42 and 45; see `CHANGELOG.md` |
+| Unreleased changes | fixes from the maintainer's test of v1.19.0, each going out as its own patch release; see `CHANGELOG.md` |
 | `TODO(phase-N)` markers | none left |
 
 ## 2. What recent releases shipped
 
 The full list is in [`CHANGELOG.md`](../CHANGELOG.md). The last few releases in brief:
 
+- **v1.19.0:** find below (`/@name`), `:cd <path>`, the git view (`gi`), the anchor for `yr`
+  (`ga`, `:anchor`), messages that last and `:messages`, and fixes for wrapped-line
+  scrolling, combining accents and sixel stalls. The status bar showing one thing at a time
+  is a known issue, waiting on a redesign.
 - **v1.18.1:** yanks work without a system clipboard (OSC 52 and Trail's own copy), `Ctrl-v`
   pastes the last yank, `[general] clipboard`. v1.18.0 was tagged but never released.
 - **v1.17.0:** deleting runs in the background with progress in the status bar, and the
