@@ -29,6 +29,12 @@ the commits said rather than what the users saw.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`Tab` completes paths whatever their case on Windows.** `:cd doc` + `Tab` now finds
+  `Documents`, as the path itself would. Also for `:mv` and `:cp` destinations. Elsewhere,
+  where `doc` and `Doc` can be different folders, case still has to match.
+
 ### Known issues
 
 - **On Windows, programs can stop taking `Enter` in a terminal tab where Trail has run**
