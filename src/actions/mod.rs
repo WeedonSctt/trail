@@ -451,6 +451,23 @@ pub fn apply(action: Action, state: &mut AppState) -> Result<(), StateError> {
             state.move_up();
         }
 
+        Action::SearchConfirm if state.is_deep_result() => {
+            // A match from below: go to its folder and select it, as a jump,
+            // so `U` returns to where the search began.
+            let Some(entry) = state.selected_entry().cloned() else {
+                return Ok(());
+            };
+            state.mode = Mode::Navigation;
+            state.clear_filter();
+            if let Some(dir) = entry.path.parent().map(Path::to_path_buf) {
+                if dir != state.cwd {
+                    state.history.push_jump(state.cwd.clone());
+                    state.enter_dir(dir)?;
+                }
+                state.refresh_onto(&entry.path)?;
+            }
+        }
+
         Action::SearchConfirm => {
             if let Some(entry) = state.selected_entry().cloned() {
                 use crate::app::state::EntryKind;

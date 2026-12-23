@@ -173,7 +173,13 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &AppState) {
 
     // ── Center section: the filter query ──────────────────────────────────────
     if let Mode::Search { query, .. } = &state.mode {
-        let center = Paragraph::new(Line::from(Span::styled(format!("/{query}"), styles.search)));
+        // A deep search (`/@…`) also says how far it has got.
+        let text = match state.deep.active() {
+            Some(search) => format!("/{query}  {}", search.summary()),
+            None => format!("/{query}"),
+        };
+        let text = elide(&text, usize::from(sections[1].width));
+        let center = Paragraph::new(Line::from(Span::styled(text, styles.search)));
         frame.render_widget(center, sections[1]);
     } else if let Some(text) = activity(state, usize::from(sections[1].width)) {
         let elided = elide(&text, usize::from(sections[1].width));

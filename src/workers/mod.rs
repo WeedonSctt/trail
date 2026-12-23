@@ -168,6 +168,9 @@ pub enum WorkerMsg {
         history: crate::workers::git_log::EntryHistory,
     },
 
+    /// A deep search (`/@…`) found more paths, or its matcher moved on.
+    DeepSearchTick,
+
     /// The items behind a delete confirmation have been counted.
     DeleteCount {
         /// Which confirmation asked; a late answer for an earlier one is dropped.
@@ -345,6 +348,8 @@ pub fn merge(msg: WorkerMsg, state: &mut AppState) {
                 state.dirty = true;
             }
         }
+
+        WorkerMsg::DeepSearchTick => state.refresh_deep_search(),
 
         WorkerMsg::DeleteCount { generation, items } => {
             if state.deletions.counted(generation, items) && state.pending_delete {
