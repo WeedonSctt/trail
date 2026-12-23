@@ -704,9 +704,9 @@ fn a_yank_posts_a_summarized_notice() {
 
     trail::actions::apply(trail::actions::Action::CopyContent, &mut state).unwrap();
 
-    // The clipboard itself may be unreachable (headless CI), which is reported
-    // as an error rather than an outcome — but either way the notice must be
-    // one line and must not carry the whole file.
+    // Where the yank went depends on the machine: the system clipboard on a
+    // desktop, the terminal's on headless CI. Either way the notice is one line,
+    // summarizes the yank, and does not carry the whole file.
     let notice = state.notice.as_ref().expect("a yank should report itself");
     assert!(
         !notice.text.contains('\n'),
@@ -715,7 +715,7 @@ fn a_yank_posts_a_summarized_notice() {
     );
     if notice.level == trail::app::state::NoticeLevel::Info {
         assert!(
-            notice.text.starts_with("yanked: first line"),
+            notice.text.ends_with(": first line…"),
             "the notice should summarize the yank; got: {}",
             notice.text
         );
