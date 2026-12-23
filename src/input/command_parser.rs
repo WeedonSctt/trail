@@ -546,7 +546,8 @@ fn bookmark_completions(after_at: &str, bookmarks: &[(String, PathBuf)]) -> Vec<
 /// route into a subdirectory (`nested\re`, `..\dst\`) or an absolute path
 /// (`C:\Users\me\Desk`). Everything up to the last separator names the
 /// directory to list; what follows is the prefix to match against its entries
-/// (case-sensitive). A route that names no directory is completed against
+/// (ignoring case on Windows, see [`name_matches`]). A route that names no
+/// directory is completed against
 /// `cwd`, as before.
 ///
 /// Each candidate is the whole token to put back on the command line, route
@@ -585,7 +586,7 @@ fn path_completions(partial: &str, cwd: &Path) -> Vec<String> {
         .filter_map(|e| e.ok())
         .filter_map(|entry| {
             let name = entry.file_name().into_string().ok()?;
-            if !name.starts_with(name_prefix) {
+            if !name_matches(&name, name_prefix) {
                 return None;
             }
             let is_dir = entry.file_type().map(|t| t.is_dir()).unwrap_or(false);
@@ -599,6 +600,21 @@ fn path_completions(partial: &str, cwd: &Path) -> Vec<String> {
 
     candidates.sort();
     candidates
+}
+
+/// Whether an entry called `name` completes `prefix`. Ignoring case on Windows,
+/// where file names do, so `doc` finds `Documents` as a typed path would reach
+/// it; matching case elsewhere, where `doc` and `Doc` can be different
+/// folders. The same rule as `:mv` patterns (`fs_ops::matching_entries`).
+fn name_matches(name: &str, prefix: &str) -> bool {
+    if !cfg!(windows) {
+        return name.starts_with(prefix);
+    }
+    let mut name = name.chars().flat_map(char::to_lowercase);
+    prefix
+        .chars()
+        .flat_map(char::to_lowercase)
+        .all(|p| name.next() == Some(p))
 }
 
 // ── Command history ───────────────────────────────────────────────────────────
@@ -1065,6 +1081,28 @@ fn next_char_boundary(s: &str, cursor: usize) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `:cd doc` + `Tab` finds `Documents` on Windows, where case does not
+    /// matter to a path; elsewhere it does, so it must not.
+    #[test]
+    fn path_completion_ignores_case_only_on_windows() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("Documents")).unwrap();
+        let found = path_completions("doc", dir.path());
+        if cfg!(windows) {
+            assert_eq!(
+                found,
+                vec![format!("Documents{}", std::path::MAIN_SEPARATOR)]
+            );
+        } else {
+            assert!(found.is_empty(), "{found:?}");
+        }
+        assert!(name_matches("Documents", "Doc"));
+        assert!(
+            !name_matches("Doc", "Documents"),
+            "a longer prefix never matches"
+        );
+    }
 
     // ── parse ──────────────────────────────────────────────────────────────────
 
