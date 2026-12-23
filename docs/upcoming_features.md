@@ -124,6 +124,11 @@ test itself).
 | 46 | The status bar message disappears at the next key | a message is easy to lose before reading it | **built, on `main`, unreleased** — §2.37 |
 | 47 | `:cd` goes to a typed or pasted path | a path in the clipboard has to be walked to by hand | **built, on `main`, unreleased** — §2.38 |
 | 48 | Find a file anywhere below the current folder | finding a deep file means walking back up and running `!fzf`, whose pick Trail then ignores | **built, on `main`, unreleased** — `/@…`; §2.39 |
+| 49 | The status bar shows one thing at a time | with `gi` on, or a message or error showing, the search text and the mark count are hidden | **planned** — waits on a status bar redesign, as the maintainer asked (2026-12-23) |
+| 50 | `gi` says `not a git repository` on a folder that is one | outside a repository, a selected folder that is a repository looks like it is not | **planned** — found in the maintainer's test, 2026-12-23 |
+| 51 | `Tab` after `:cd` matches case | `:cd doc` + `Tab` misses `Documents` on Windows, where paths ignore case | **planned** — found in the maintainer's test, 2026-12-23 |
+| 52 | The search box has no cursor | a typo in the middle of a search means erasing back to it | **planned** — found in the maintainer's test, 2026-12-23 |
+| 53 | Changes to the `:messages` list | flagged by the maintainer, low priority | **planned** — details to come from the maintainer |
 
 ---
 
@@ -1912,6 +1917,14 @@ the one thing given up. Details:
 - The list shows the best 500; the status bar counts all matches and paths walked.
 - `Enter` on a match always goes to its folder and selects it, a folder match included,
   rather than opening a file in the editor as `/` does.
+
+**The maintainer's test, 2026-12-23.** In a large folder typing froze, and even `Esc` took
+4–5 seconds, until the walk reached 200 000 paths. Cause: nucleo calls its notify function
+for every path pushed, each queued a `DeepSearchTick`, and the event loop drains the
+worker queue before it reads a key, so the keyboard waited for the walk. Fixed before
+release: wake-ups are limited to one queued at a time and one per 50 ms while walking, the
+loop's own look at the matcher no longer waits, and a stopped search is dropped on the
+blocking pool (dropping nucleo can wait up to a second for its threads).
 
 The alternative, an fzf plugin, needs the plugin API (`feat/plugins`, not yet on `main`) to
 gain a way to run a command, read what it prints and navigate there. It would serve people

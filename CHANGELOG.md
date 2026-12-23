@@ -69,6 +69,16 @@ the commits said rather than what the users saw.
   `image_protocol = "sixel"` (and, less noticeably, the others). The image is now encoded for
   the pane in the background, not while the screen is being drawn.
 
+### Known issues
+
+- **The status bar shows one thing at a time.** While the git view is on, or a message or
+  an error is showing, it covers the rest of the bar: the search text you are typing, the
+  number of marked items, and the other status are hidden until the view is closed (`gi`,
+  `Esc`) or the message goes. The git view does follow the selection during a search. A
+  redesign of the status bar is planned to show them side by side.
+- **Images can land in the bottom-right corner in WezTerm on Windows** (issue 35), outside
+  the preview panel. The cause is still being looked for.
+
 ## [1.18.1] - 2026-12-23
 
 v1.18.0 was tagged but never released: its release build stopped on a test that assumed

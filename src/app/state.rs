@@ -832,12 +832,6 @@ impl AppState {
         self.dirty = true;
     }
 
-    /// Drops the Search Mode filter, keeping the selection on the entry it was on.
-    ///
-    /// While filtering, `selected` counts rows of the match list; without the
-    /// filter it counts rows of the full listing. Clearing the filter alone
-    /// would leave the cursor on whatever entry sits at that row, losing the
-    /// one the search found. Does not change `mode`. A no-op without a filter.
     /// Shows `found` as the matches of the deep search `query`, selecting the
     /// best.
     fn set_deep_results(&mut self, query: String, found: Vec<Entry>) {
@@ -878,6 +872,12 @@ impl AppState {
         self.filter.as_ref().is_some_and(|f| f.found.is_some())
     }
 
+    /// Drops the Search Mode filter, keeping the selection on the entry it was on.
+    ///
+    /// While filtering, `selected` counts rows of the match list; without the
+    /// filter it counts rows of the full listing. Clearing the filter alone
+    /// would leave the cursor on whatever entry sits at that row, losing the
+    /// one the search found. Does not change `mode`. A no-op without a filter.
     pub fn clear_filter(&mut self) {
         self.deep.stop();
         if self.filter.is_none() {
