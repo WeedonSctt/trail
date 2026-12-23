@@ -210,8 +210,15 @@ fn message(state: &AppState, styles: &theme::ThemeStyles) -> Option<(String, Sty
             Some(DeleteMode::Permanent) => "Delete",
             _ => "Recycle",
         };
+        // How much goes with it, once the background count is in: `dd` on a
+        // folder takes everything under it, and the number says how much.
+        let items = match state.deletions.prompt_items() {
+            Some(1) => " — 1 item".to_owned(),
+            Some(n) => format!(" — {} items", crate::actions::deletion::group(n)),
+            None => String::new(),
+        };
         return Some((
-            format!(" {verb} {name}? [y/Enter=yes, n/Esc=cancel] "),
+            format!(" {verb} {name}{items}? y / n "),
             Style::default()
                 .fg(Color::Black)
                 .bg(theme::parse_color(&state.config.theme.error))
@@ -243,20 +250,27 @@ fn activity(state: &AppState, width: usize) -> Option<String> {
         .map(|(first, last)| format!("{} selected", last - first + 1));
     let mut parts: Vec<String> = selecting.into_iter().chain(marked).collect();
 
-    // What is left after the counts goes to the transfers, shared equally, so
-    // each bar drops its own details rather than being cut off by the elision.
+    // What is left after the counts goes to the transfers and deletes, shared
+    // equally, so each bar drops its own details rather than being cut off by
+    // the elision.
     let transfers = state.transfers.active();
-    if !transfers.is_empty() {
-        let taken: usize = parts
-            .iter()
-            .map(|part| part.chars().count() + SEPARATOR.len())
-            .sum();
-        let each =
-            width.saturating_sub(taken + SEPARATOR.len() * (transfers.len() - 1)) / transfers.len();
+    let deletions = state.deletions.active();
+    let jobs = transfers.len() + deletions.len();
+    let taken: usize = parts
+        .iter()
+        .map(|part| part.chars().count() + SEPARATOR.len())
+        .sum();
+    let room = width.saturating_sub(taken + SEPARATOR.len() * jobs.saturating_sub(1));
+    if let Some(each) = room.checked_div(jobs) {
         parts.extend(
             transfers
                 .iter()
                 .map(|t| crate::actions::progress::describe(t.kind, &t.progress, each)),
+        );
+        parts.extend(
+            deletions
+                .iter()
+                .map(|d| crate::actions::deletion::describe(d.mode, &d.progress, each)),
         );
     }
     (!parts.is_empty()).then(|| parts.join(SEPARATOR))

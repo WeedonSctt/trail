@@ -102,7 +102,11 @@ the terminal panel is maximized, or the window is too short to fit it, `t` says 
   It goes to your recycle bin, so it can be restored from there — the prompt reads
   `Recycle 'name'?`. Set `[general] delete_mode = "permanent"` to unlink it instead, after
   which the prompt reads `Delete 'name'?` and nothing can be recovered. Either way, on a
-  directory this takes everything inside it.
+  directory this takes everything inside it. The prompt counts how much will go, and adds it
+  once the count is in: `Recycle 'build' — 3 000 items? y / n`. An item is every file and
+  folder that goes, the folder itself included. The delete runs in the background, so Trail
+  stays usable, and the status bar shows how far it has got:
+  `deleting ▕████░░░░░░▏ 1 200 / 3 000` (`recycling …` for the recycle bin).
 - `o`: Open the selected item with the OS default application
 
 ### Marking, and Pasting Somewhere Else
@@ -298,8 +302,8 @@ Warnings start with `!`: a terminal panel shell still running something when Tra
 file counts as edited only when the editor Trail waited for changed it; files changed by a
 `!` command or in a terminal panel shell are not counted.
 
-If you quit while a copy or move is still running, Trail says so whatever this is set to,
-because it waits for the copy to finish before your prompt comes back:
+If you quit while a copy, move or delete is still running, Trail says so whatever this is
+set to, because it waits for it to finish before your prompt comes back:
 
 ```
 ! copying 3/10 into D:\backup — waiting for it to finish (Ctrl-c stops it, and may leave a file half-copied)

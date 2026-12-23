@@ -173,6 +173,19 @@ pub struct UnfinishedTransfer {
     pub into: String,
 }
 
+/// A delete still running when Trail exits.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnfinishedDeletion {
+    /// The recycle bin, or gone for good.
+    pub mode: crate::actions::fs_ops::DeleteMode,
+    /// Items gone so far.
+    pub done: u64,
+    /// Items the job removes; zero while it is still counting.
+    pub total: u64,
+    /// The folder the entries are in, as a person reads it.
+    pub dir: String,
+}
+
 /// Everything [`summary`] needs, read out of the session at exit.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SessionReport {
@@ -214,6 +227,8 @@ pub struct SessionReport {
     pub unused_marks: usize,
     /// Copies and moves still running.
     pub transfers: Vec<UnfinishedTransfer>,
+    /// Deletes still running.
+    pub deletions: Vec<UnfinishedDeletion>,
 }
 
 impl SessionReport {
@@ -256,6 +271,17 @@ impl SessionReport {
                     total: t.progress.entries_total,
                     bytes_left: t.progress.bytes_left(),
                     into: pathfmt::display(&t.into),
+                })
+                .collect(),
+            deletions: state
+                .deletions
+                .active()
+                .iter()
+                .map(|d| UnfinishedDeletion {
+                    mode: d.mode,
+                    done: d.progress.done,
+                    total: d.progress.total,
+                    dir: pathfmt::display(&d.dir),
                 })
                 .collect(),
         }
@@ -389,18 +415,43 @@ fn warnings(report: &SessionReport, level: ExitSummary) -> Vec<String> {
     parts
 }
 
-/// One line for each copy or move still running.
+/// One line for each copy, move or delete still running.
 fn transfer_lines(report: &SessionReport, width: usize) -> Vec<String> {
     const STOP: &str = " (Ctrl-c stops it, and may leave a file half-copied)";
+    let mut lines = copy_lines(report, width, STOP);
+    lines.extend(report.deletions.iter().map(|d| {
+        let counts = match d.total {
+            0 => String::new(),
+            total => format!(
+                " {}/{}",
+                crate::actions::deletion::group(d.done),
+                crate::actions::deletion::group(total)
+            ),
+        };
+        let head = format!(
+            "! {}{counts} in ",
+            crate::actions::deletion::progressive(d.mode)
+        );
+        let tail = " — waiting for it to finish (Ctrl-c stops it; what is gone stays gone)";
+        let room = width
+            .saturating_sub(head.chars().count() + tail.chars().count() + 1)
+            .max(10);
+        format!("{head}{}{tail}", pathfmt::elide_front(&d.dir, room))
+    }));
+    lines
+}
+
+/// One line for each copy or move still running.
+fn copy_lines(report: &SessionReport, width: usize, stop: &str) -> Vec<String> {
     report
         .transfers
         .iter()
         .map(|t| {
             let head = format!("! {} {}/{} into ", t.kind.progressive(), t.done, t.total);
             let tail = match t.bytes_left {
-                0 => format!(" — waiting for it to finish{STOP}"),
+                0 => format!(" — waiting for it to finish{stop}"),
                 left => format!(
-                    " — waiting for {} to finish{STOP}",
+                    " — waiting for {} to finish{stop}",
                     crate::actions::progress::format_bytes(left)
                 ),
             };
@@ -516,6 +567,26 @@ mod tests {
         assert_eq!(
             brief[1],
             "! shell 2 was still running cargo · 1 command failed · 4 marks never used"
+        );
+    }
+
+    #[test]
+    fn an_unfinished_delete_is_said_even_when_the_summary_is_off() {
+        let report = SessionReport {
+            deletions: vec![UnfinishedDeletion {
+                mode: crate::actions::fs_ops::DeleteMode::Permanent,
+                done: 1200,
+                total: 3000,
+                dir: "D:\\old".to_owned(),
+            }],
+            ..quiet()
+        };
+        assert_eq!(
+            summary(&report, ExitSummary::Off, 120),
+            vec![
+                "! deleting 1 200/3 000 in D:\\old — waiting for it to finish \
+                 (Ctrl-c stops it; what is gone stays gone)"
+            ]
         );
     }
 

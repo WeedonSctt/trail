@@ -401,6 +401,68 @@ pub fn delete(target: &Path, mode: DeleteMode) -> Result<(), FsError> {
     }
 }
 
+/// Deletes `target` for good, calling `step` once for each file, link and
+/// folder removed, the folder itself last.
+///
+/// Links are removed, never followed: a link to a folder (or a junction on
+/// Windows) goes, and what it points at stays. Stops at the first failure,
+/// leaving what has not been reached; what is gone stays gone.
+///
+/// # Errors
+///
+/// Returns [`FsError::Io`] for the first entry that could not be removed or
+/// read.
+pub fn remove_reporting(target: &Path, step: &mut dyn FnMut()) -> Result<(), FsError> {
+    let meta = target
+        .symlink_metadata()
+        .map_err(|e| io_err(format!("delete {}", target.display()), e))?;
+    let file_type = meta.file_type();
+    if file_type.is_symlink() {
+        // A link to a folder is a directory entry on Windows, removed with
+        // `remove_dir`; everywhere else, and for a link to a file, `remove_file`.
+        fs::remove_file(target)
+            .or_else(|_| fs::remove_dir(target))
+            .map_err(|e| io_err(format!("delete link {}", target.display()), e))?;
+    } else if file_type.is_dir() {
+        let entries = fs::read_dir(target)
+            .map_err(|e| io_err(format!("read dir {}", target.display()), e))?;
+        for entry in entries {
+            let entry = entry.map_err(|e| io_err(format!("read dir {}", target.display()), e))?;
+            remove_reporting(&entry.path(), step)?;
+        }
+        fs::remove_dir(target)
+            .map_err(|e| io_err(format!("delete dir {}", target.display()), e))?;
+    } else {
+        remove_file_even_read_only(target)
+            .map_err(|e| io_err(format!("delete file {}", target.display()), e))?;
+    }
+    step();
+    Ok(())
+}
+
+/// `fs::remove_file`, which on Windows also takes a read-only file, as
+/// `fs::remove_dir_all` does: git marks its object files read-only, and a
+/// cloned repository has to be deletable.
+fn remove_file_even_read_only(path: &Path) -> std::io::Result<()> {
+    let first = fs::remove_file(path);
+    #[cfg(windows)]
+    if first.is_err() {
+        if let Ok(meta) = path.symlink_metadata() {
+            let mut permissions = meta.permissions();
+            if permissions.readonly() {
+                // clippy: permissions_set_readonly_false — Windows only, where it
+                // clears the read-only attribute and nothing else.
+                #[allow(clippy::permissions_set_readonly_false)]
+                permissions.set_readonly(false);
+                if fs::set_permissions(path, permissions).is_ok() {
+                    return fs::remove_file(path);
+                }
+            }
+        }
+    }
+    first
+}
+
 // ── Wildcard matching ─────────────────────────────────────────────────────────
 
 /// Whether `token` asks to be matched against several names rather than naming

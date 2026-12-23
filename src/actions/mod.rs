@@ -4,6 +4,7 @@
 //! the state machine testable independently of input handling.
 
 pub mod clipboard;
+pub mod deletion;
 pub mod fs_ops;
 pub mod progress;
 pub mod rename_name;
@@ -625,6 +626,9 @@ pub fn apply(action: Action, state: &mut AppState) -> Result<(), StateError> {
                 state.pending_delete = true;
                 state.clear_notice();
                 state.dirty = true;
+                // Counted in the background; the prompt shows it once known.
+                let targets = deletion::targets(state);
+                deletion::count_for_prompt(state, targets);
             }
         }
 
@@ -635,38 +639,16 @@ pub fn apply(action: Action, state: &mut AppState) -> Result<(), StateError> {
             state.pending_delete = false;
             // What `dd` deletes, most specific first: a visual range is what the
             // user is looking at right now, then the marks, then the selection.
+            let targets = deletion::targets(state);
             if matches!(state.mode, Mode::Visual { .. }) {
-                let range = crate::app::marks::visual_paths(state);
                 state.mode = Mode::Navigation;
-                delete_paths(state, range)?;
             } else if !state.marks.is_empty() {
-                let marked: Vec<PathBuf> = state.marks.paths().cloned().collect();
-                state.stats.mark_used(marked.iter().cloned());
-                delete_paths(state, marked)?;
-            } else if let Some(entry) = state.selected_entry().cloned() {
-                let mode = configured_delete_mode(state);
-                match fs_ops::delete(&entry.path, mode) {
-                    Ok(()) => {
-                        count_deleted(state, mode, 1);
-                        // Say where it went: with a recycle bin in play, "gone"
-                        // and "recoverable" are different outcomes and the user
-                        // is entitled to know which one they got.
-                        state.notify(match mode {
-                            fs_ops::DeleteMode::Trash => {
-                                format!("moved to the recycle bin: {}", entry.file_name)
-                            }
-                            fs_ops::DeleteMode::Permanent => {
-                                format!("deleted: {}", entry.file_name)
-                            }
-                        });
-                        // Refresh to reflect the deletion.
-                        state.refresh()?;
-                    }
-                    Err(e) => {
-                        state.set_error(format!("delete: {e}"));
-                    }
-                }
+                state.stats.mark_used(targets.iter().cloned());
             }
+            // Runs on the worker pool: a large folder takes a while, and the
+            // status bar shows how far it has got.
+            let mode = configured_delete_mode(state);
+            deletion::start(state, mode, targets);
         }
 
         Action::CancelDelete => {
@@ -987,65 +969,6 @@ fn paste_marks(state: &mut AppState, kind: TransferKind) {
         })
         .collect();
     transfer::start(state, kind, "paste", items);
-}
-
-/// Deletes `paths` — the marks, or a visual range — after the single
-/// confirmation `dd` asked for.
-///
-/// Each entry goes the way `[general] delete_mode` says, the same as a `dd` of
-/// one. Deleted and vanished entries leave the mark set; one that could not be
-/// deleted stays marked, so the user can see which and try again.
-///
-/// # Errors
-///
-/// Returns [`StateError`] only if re-listing the directory afterwards fails.
-fn delete_paths(state: &mut AppState, paths: Vec<PathBuf>) -> Result<(), StateError> {
-    let mode = configured_delete_mode(state);
-    let mut deleted = 0usize;
-    let mut gone = 0usize;
-    let mut first_failure = None;
-    let mut failed = 0usize;
-
-    for path in paths {
-        if path.symlink_metadata().is_err() {
-            gone += 1;
-            state.marks.remove(&path);
-            continue;
-        }
-        match fs_ops::delete(&path, mode) {
-            Ok(()) => {
-                deleted += 1;
-                state.marks.remove(&path);
-            }
-            Err(e) => {
-                failed += 1;
-                first_failure.get_or_insert(e.to_string());
-            }
-        }
-    }
-
-    count_deleted(state, mode, deleted);
-    let verb = match mode {
-        fs_ops::DeleteMode::Trash => "moved to the recycle bin",
-        fs_ops::DeleteMode::Permanent => "deleted",
-    };
-    let mut report = format!("{deleted} {verb}");
-    if gone > 0 {
-        report.push_str(&format!(", {gone} gone"));
-    }
-    match first_failure {
-        Some(reason) => state.set_error(format!("{report}, {failed} failed ({reason})")),
-        None => state.notify(report),
-    }
-    state.refresh()
-}
-
-/// Counts `n` entries deleted the way `mode` deletes them, for the exit summary.
-fn count_deleted(state: &mut AppState, mode: fs_ops::DeleteMode, n: usize) {
-    match mode {
-        fs_ops::DeleteMode::Trash => state.stats.trashed += n,
-        fs_ops::DeleteMode::Permanent => state.stats.deleted += n,
-    }
 }
 
 /// Shown when a paste is asked for with nothing marked.
