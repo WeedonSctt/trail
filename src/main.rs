@@ -85,6 +85,7 @@ async fn run() -> Result<()> {
         // nothing more we can do.
         let _ = window_title::restore_to(&mut stdout());
         let _ = execute!(stdout(), LeaveAlternateScreen);
+        let _ = shell_exec::release_key_reporting(&mut stdout());
         let _ = tty::disable_raw_mode();
         default_hook(info);
     }));
@@ -263,6 +264,10 @@ async fn run() -> Result<()> {
         tracing::debug!("restoring the terminal title failed: {e}");
     }
     execute!(stdout(), LeaveAlternateScreen)?;
+    // The shell gets the keys it had before Trail switched the mode on.
+    if let Err(e) = shell_exec::release_key_reporting(&mut stdout()) {
+        tracing::warn!("failed to hand key reporting back on exit: {e}");
+    }
     tty::disable_raw_mode()?;
 
     // Phase 6: On normal exit, write the current directory to `--cwd-file`

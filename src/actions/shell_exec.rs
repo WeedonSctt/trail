@@ -116,6 +116,33 @@ pub fn reclaim_key_reporting(out: &mut impl Write) -> std::io::Result<()> {
 /// Kitty keyboard flags set to none (`CSI = 0 ; 1 u`), then win32-input-mode on.
 const RECLAIM_KEY_REPORTING: &[u8] = b"\x1b[=0;1u\x1b[?9001h";
 
+/// Switches win32-input-mode off again, before the terminal goes to anyone else:
+/// a program run with `!`, `o` or the editor, and the shell once Trail exits.
+///
+/// [`reclaim_key_reporting`] switches it on for Trail's own sake, and the mode
+/// belongs to the terminal tab, not to Trail. Left on, it outlived Trail: with a
+/// console layer that had not asked for it (Windows' own, which WezTerm falls back
+/// to without its bundled one), every key reached the next program as escape text,
+/// so `nvim` and `python` lost `Enter` in any tab where Trail had run, even after it
+/// exited (issue 54). Off is what a tab has before Trail first runs in it. Trail
+/// takes it back with [`reclaim_key_reporting`] when it takes the terminal back.
+///
+/// Elsewhere this writes nothing, as [`reclaim_key_reporting`] does.
+///
+/// # Errors
+///
+/// Returns the write error; callers log it.
+pub fn release_key_reporting(out: &mut impl Write) -> std::io::Result<()> {
+    if cfg!(windows) {
+        out.write_all(RELEASE_KEY_REPORTING)?;
+        out.flush()?;
+    }
+    Ok(())
+}
+
+/// win32-input-mode off.
+const RELEASE_KEY_REPORTING: &[u8] = b"\x1b[?9001l";
+
 /// Keeps `Ctrl+C` from closing Trail while a `!` command runs.
 ///
 /// A command gets the terminal in cooked mode, and there `Ctrl+C` interrupts every
@@ -207,6 +234,10 @@ pub fn run_external(
     // ── Step 1: leave alternate screen / cooked mode ──────────────────────────
     // Best-effort: if either of these fails we still attempt to restore later.
     execute!(stdout(), LeaveAlternateScreen).map_err(ShellExecError::Terminal)?;
+    // The program gets the tab's keys as the tab had them before Trail.
+    if let Err(e) = release_key_reporting(&mut stdout()) {
+        tracing::warn!("failed to hand key reporting back before a command: {e}");
+    }
     terminal::disable_raw_mode().map_err(ShellExecError::Terminal)?;
 
     // ── Steps 2 & 3: run it, for as long as the block is answered with `r` ────
@@ -493,6 +524,19 @@ mod tests {
         reclaim_key_reporting(&mut out).unwrap();
         if cfg!(windows) {
             assert_eq!(out, b"\x1b[=0;1u\x1b[?9001h");
+        } else {
+            assert!(out.is_empty());
+        }
+    }
+
+    /// What Trail switches on for itself it switches off before anyone else gets
+    /// the tab (issue 54), on Windows only, like the reclaim.
+    #[test]
+    fn key_reporting_is_handed_back_on_windows_only() {
+        let mut out = Vec::new();
+        release_key_reporting(&mut out).unwrap();
+        if cfg!(windows) {
+            assert_eq!(out, b"\x1b[?9001l");
         } else {
             assert!(out.is_empty());
         }

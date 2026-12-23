@@ -29,6 +29,14 @@ the commits said rather than what the users saw.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Programs take `Enter` again in a terminal tab where Trail has run, on Windows.** Trail
+  switches the terminal into a keyboard mode it needs for `Ctrl+.`, and left it on: `nvim`,
+  `python` and the shell itself, run from Trail or after it in the same tab, then received
+  keys they could not read. Trail now switches it off before running a program and when it
+  exits, and back on only while it has the screen itself.
+
 ## [1.19.3] - 2026-12-23
 
 ### Fixed

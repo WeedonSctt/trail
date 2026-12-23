@@ -129,7 +129,7 @@ test itself).
 | 51 | `Tab` after `:cd` matches case | `:cd doc` + `Tab` misses `Documents` on Windows, where paths ignore case | **shipped in v1.19.2** — case ignored on Windows, as `:mv` patterns already did |
 | 52 | The search box has no cursor | a typo in the middle of a search means erasing back to it | **shipped in v1.19.3** — `←`/`→`, `Home`/`End`, `Delete`; `→` at the end still confirms |
 | 53 | Changes to the `:messages` list | flagged by the maintainer, low priority | **planned** — details to come from the maintainer |
-| 54 | Programs stop taking `Enter` in a terminal tab where Trail has run | `nvim` and `python` (from `!`, from `o`, and later even from the shell in that tab) ignore `Enter`; tabs where Trail never ran are fine | **investigating** — suspected: win32-input-mode left on; a test for the maintainer is in §2.40 |
+| 54 | Programs stop taking `Enter` in a terminal tab where Trail has run | `nvim` and `python` (from `!`, from `o`, and later even from the shell in that tab) ignore `Enter`; tabs where Trail never ran are fine | **cause confirmed, fix built** — win32-input-mode left on; switched off on hand-over, on branch `fix/win32-input-mode`, awaiting the maintainer's test; §2.40 |
 
 ---
 
@@ -1967,10 +1967,14 @@ layer does ask for the mode, also lost `Enter`.
 again, this is the cause. Then try `Write-Host -NoNewline "`e[?9001h"` in a fresh tab and
 `python` again: if that breaks `Enter`, it is confirmed both ways.
 
-**Likely fix, once confirmed:** turn the mode off when handing the terminal to a program
-(`!`, `o`, the editor) and on Trail's exit, and turn it back on only when Trail takes the
-terminal back, so Trail's own `Ctrl+.` keeps working. Kept out of the patch releases until
-the test says so.
+**Confirmed 2026-12-23:** in an affected tab, `CSI ? 9001 l` brought `Enter` back, in
+`nvim` and in Windows Terminal too.
+
+**Fix, built on `fix/win32-input-mode`, awaiting the maintainer's test:**
+`shell_exec::release_key_reporting` writes `CSI ? 9001 l` before `run_external` hands the
+terminal to a program (`!`, `o`, the editor), at Trail's exit and in the panic hook. The mode
+goes back on only when Trail takes the terminal back (`reclaim_key_reporting`, unchanged), so
+Trail's own `Ctrl+.` keeps working. Released only once the maintainer's test passes.
 
 ---
 
