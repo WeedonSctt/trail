@@ -326,7 +326,21 @@ Command mode allows you to execute powerful filesystem operations and shell comm
 ### Built-in Commands
 - `:mkdir <name>`: Create a new directory inside the current directory
 - `:touch <name>`: Create a new empty file
-- `:rename <new_name>` (or `:ren`): Rename the currently selected item
+- `:rename <new_name>` (or `:ren`): Rename the currently selected item. A file keeps its
+  extension unless you type a new one:
+
+  | Typed, on `notes.txt` | Result |
+  |---|---|
+  | `:rename foo` | `foo.txt` (the extension is kept) |
+  | `:rename foo.md` | `foo.md` (the last dot starts the new extension) |
+  | `:rename foo.` | `foo` (a dot with nothing after it removes the extension) |
+  | `:rename v1\.2` | `v1.2.txt` (`\.` is a plain dot) |
+  | `:rename a\\b` | `a\b.txt` (`\\` is one backslash; Linux and macOS only) |
+
+  The extension is only the last part: `backup.tar.gz` renamed to `old` becomes `old.gz`.
+  A dot-file such as `.bashrc` has no extension. A folder is renamed exactly as typed. A
+  name that really ends in a dot is written `foo\.` (Windows drops a trailing dot anyway).
+  The status bar says the name it chose, and the cursor stays on the renamed entry.
 - `:mv <dest>`: Move the selected item to a new destination (relative or absolute)
 - `:cp <dest>`: Copy the selected item to a new destination
 - `:mv <pattern> <dir>` / `:cp <pattern> <dir>`: Move or copy every entry in the current

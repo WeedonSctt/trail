@@ -175,10 +175,12 @@ pub fn parse(buffer: &str, is_shell: bool) -> Result<ParsedCommand, ParseError> 
             if rest.is_empty() {
                 return Err(ParseError::MissingArgument("rename".to_owned()));
             }
+            // `\` is an escape here (`\.` is a plain dot), so only `/` is
+            // refused this early; `actions::rename_name` checks the rest.
             let new_name = rest.to_owned();
-            if new_name.contains('/') || new_name.contains('\\') {
+            if new_name.contains('/') {
                 return Err(ParseError::InvalidArgument(
-                    "rename: new name must not contain path separators".to_owned(),
+                    "rename: new name must not contain '/'".to_owned(),
                 ));
             }
             Ok(ParsedCommand::Rename(new_name))

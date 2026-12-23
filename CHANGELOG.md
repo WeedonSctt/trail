@@ -102,6 +102,14 @@ the commits said rather than what the users saw.
 - `:term close` could close the wrong shell, if the one it asked about ended by itself before
   you answered.
 
+### Changed
+
+- **`:rename` keeps a file's extension unless you type a new one.** On `notes.txt`,
+  `:rename foo` now gives `foo.txt`, where it used to give `foo`. Type `foo.md` for a new
+  extension, or `foo.` to drop it. `\.` is a plain dot that does not start an extension
+  (`:rename v1\.2` gives `v1.2.txt`), and `\\` is one backslash. Folders are renamed
+  exactly as typed. The status bar now says the name it chose.
+
 ## [1.15.2] - 2026-12-22
 
 ### Fixed

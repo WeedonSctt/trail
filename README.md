@@ -384,7 +384,7 @@ Press `:` for operations that take arguments.
 |---|---|
 | `:mkdir <name>` | Create a directory in the current directory |
 | `:touch <name>` | Create an empty file |
-| `:rename <new-name>` / `:ren` | Rename the selected entry |
+| `:rename <new-name>` / `:ren` | Rename the selected entry; a file keeps its extension unless you type a new one (`foo.` drops it, `\.` is a plain dot) |
 | `:mv <dest>` | Move the selection (relative or absolute destination) |
 | `:cp <dest>` | Copy the selection |
 | `:mv <pattern> <dir>` | Move everything matching `*`/`?` into a directory, e.g. `:mv *.md notes` |

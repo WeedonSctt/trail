@@ -82,6 +82,7 @@ The rows above describe what each component is for. This table names the files t
 | `src/input/command_parser.rs` | The `:` and `!` grammar: parsing, history, completion, validation |
 | `src/actions/mod.rs` | The `Action` enum and its dispatch: every user-initiated mutation goes through it |
 | `src/actions/fs_ops.rs` | Rename, move, copy, delete, create; destructive operations always confirm first |
+| `src/actions/rename_name.rs` | What `:rename` turns the typed text into: the old extension kept unless a new one is given, `\.` and `\\` as escapes |
 | `src/actions/shell_exec.rs` | The suspend/resume sequence for the editor, `!` and `:git` (see below) |
 | `src/actions/clipboard.rs` | `ya`, `yr`, `yn`, `yc`: copying paths, names and content |
 | `src/config/schema.rs`, `src/config/terminal.rs` | The `serde` structs for every section, their validation, and `:set` |

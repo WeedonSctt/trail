@@ -107,8 +107,15 @@ fn mkdir_with_slash_returns_invalid_arg() {
 }
 
 #[test]
-fn rename_with_backslash_is_invalid_on_windows_semantics() {
-    let err = parse("rename foo\\bar", false).unwrap_err();
+fn rename_passes_backslashes_through_as_escapes() {
+    // `\.` is a plain dot; what is left is judged by `actions::rename_name`.
+    let cmd = parse("rename v1\\.2", false).unwrap();
+    assert_eq!(cmd, ParsedCommand::Rename("v1\\.2".to_owned()));
+}
+
+#[test]
+fn rename_with_slash_is_invalid() {
+    let err = parse("rename foo/bar", false).unwrap_err();
     assert!(matches!(err, ParseError::InvalidArgument(_)));
 }
 
