@@ -100,6 +100,8 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState) {
     state.preview.viewport_width = inner.width;
     state.preview.clamp_scroll();
     let offset = state.preview.scroll;
+    // Rows of the top line already scrolled off; see `PreviewSlot::scroll_row`.
+    let skip_rows = u16::try_from(state.preview.scroll_row).unwrap_or(u16::MAX);
     let footer = scroll_footer(&state.preview);
     let footer_width = footer.as_ref().map_or(0, |f| f.chars().count());
     let block = match footer {
@@ -169,7 +171,10 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState) {
                 })
                 .collect();
 
-            let p = Paragraph::new(text).block(block).wrap(Wrap { trim: false });
+            let p = Paragraph::new(text)
+                .block(block)
+                .wrap(Wrap { trim: false })
+                .scroll((skip_rows, 0));
             frame.render_widget(p, area);
         }
 
@@ -204,7 +209,10 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState) {
                 })
                 .collect();
 
-            let p = Paragraph::new(text).block(block).wrap(Wrap { trim: false });
+            let p = Paragraph::new(text)
+                .block(block)
+                .wrap(Wrap { trim: false })
+                .scroll((skip_rows, 0));
             frame.render_widget(p, area);
         }
 
@@ -233,7 +241,10 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState) {
                 })
                 .collect();
 
-            let p = Paragraph::new(text).block(block).wrap(Wrap { trim: false });
+            let p = Paragraph::new(text)
+                .block(block)
+                .wrap(Wrap { trim: false })
+                .scroll((skip_rows, 0));
             frame.render_widget(p, area);
         }
 

@@ -57,6 +57,11 @@ the commits said rather than what the users saw.
   does nothing else) or the next message; other messages stay at least 3 seconds before a
   key clears them, so moving right after a yank no longer wipes `yanked: …` unread.
 
+### Fixed
+
+- **The preview scrolls one row at a time past a wrapped line.** `J`/`K` and `Shift+↓`/`↑`
+  moved a whole line, so a line wrapped over two or three rows left the pane in one jump.
+
 ## [1.18.1] - 2026-12-23
 
 v1.18.0 was tagged but never released: its release build stopped on a test that assumed

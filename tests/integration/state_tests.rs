@@ -1831,3 +1831,28 @@ fn a_deep_search_pick_is_reached_and_u_returns() {
     apply(Action::ReturnFromJump, &mut state).unwrap();
     assert_eq!(state.cwd, start);
 }
+
+/// A line wrapped over several rows leaves the pane a row at a time, not all
+/// at once; going back up re-enters it at its last row.
+#[test]
+fn a_wrapped_line_scrolls_one_row_at_a_time() {
+    let mut state = state_with_text_preview(10, 4);
+    if let PreviewContent::Text(lines) = &mut state.preview.content {
+        lines[0] = "x".repeat(50); // 3 rows at width 20
+    }
+    state.preview.viewport_width = 20;
+
+    state.scroll_preview_lines(1);
+    assert_eq!((state.preview.scroll, state.preview.scroll_row), (0, 1));
+    state.scroll_preview_lines(1);
+    assert_eq!((state.preview.scroll, state.preview.scroll_row), (0, 2));
+    state.scroll_preview_lines(1);
+    assert_eq!((state.preview.scroll, state.preview.scroll_row), (1, 0));
+
+    state.scroll_preview_lines(-1);
+    assert_eq!((state.preview.scroll, state.preview.scroll_row), (0, 2));
+
+    // A page lands on a line's first row.
+    state.scroll_preview_pages(1);
+    assert_eq!(state.preview.scroll_row, 0);
+}

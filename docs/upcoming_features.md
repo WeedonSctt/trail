@@ -120,7 +120,7 @@ test itself).
 | 42 | Sixel stalls the file list on each move | moving through images in Windows Terminal hitches briefly | **planned** — §2.33 |
 | 43 | Sixel chosen by itself in Windows Terminal | images need `:set image_protocol sixel` there | **dropped** — the maintainer uses WezTerm, and `:set image_protocol sixel` covers Windows Terminal; §2.34 |
 | 44 | `:anchor` makes the current folder the base for relative paths | `yr` is always relative to where Trail started | **built, on `main`, unreleased** — per tab by default, `Ctrl+C` unaffected; §2.35 |
-| 45 | The preview jumps two rows past a wrapped line | scrolling moves a whole line, however many rows it takes | **planned** — cause found; §2.36 |
+| 45 | The preview jumps two rows past a wrapped line | scrolling moves a whole line, however many rows it takes | **fixed on `main`, unreleased** — not hand-tested; §2.36 |
 | 46 | The status bar message disappears at the next key | a message is easy to lose before reading it | **built, on `main`, unreleased** — §2.37 |
 | 47 | `:cd` goes to a typed or pasted path | a path in the clipboard has to be walked to by hand | **built, on `main`, unreleased** — §2.38 |
 | 48 | Find a file anywhere below the current folder | finding a deep file means walking back up and running `!fzf`, whose pick Trail then ignores | **built, on `main`, unreleased** — `/@…`; §2.39 |
@@ -1801,6 +1801,12 @@ moves one row, which moves to the next line only past the line's last row; the p
 slices from the top line and skips `scroll_row` rows of it with `Paragraph::scroll`. Pages,
 `max_scroll` and the footer count the same rows they do today. The line-number gutter shows
 the number only on a line's first row, so a line scrolled half off keeps no number at the top.
+
+**Fixed 2026-12-23**, as planned: `PreviewSlot::scroll_row`, `PreviewSlot::step_rows`. A
+one-step scroll moves one row, and stops once the content's end is on the pane's last row.
+Pages and jumps to an edge still land on a line's first row. The line number is part of the
+line's first row, so a line scrolled half off shows none at the top, as specified. Tested
+against `TestBackend`, not by hand.
 
 ### 2.37 The status bar message disappears at the next key (as designed, to change)
 
