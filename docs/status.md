@@ -12,8 +12,8 @@ probably newer; check the date first.
 
 | | |
 |---|---|
-| Current release | **v1.15.2**, released 2026-12-22 from `main` |
-| Published on | GitHub Releases (five platforms) and crates.io as `trail-fm` 1.15.2 |
+| Current release | **v1.16.0**, released 2026-12-22 from `main` |
+| Published on | GitHub Releases (five platforms) and crates.io as `trail-fm` 1.16.0 |
 | `main` | current, pushed, nothing uncommitted |
 | Unreleased changes | none: `CHANGELOG.md`'s `[Unreleased]` section is empty |
 | `TODO(phase-N)` markers | none left |
@@ -22,6 +22,8 @@ probably newer; check the date first.
 
 The full list is in [`CHANGELOG.md`](../CHANGELOG.md). The last few releases in brief:
 
+- **v1.16.0:** `:rename` keeps a file's extension unless a new one is typed; `foo.` drops it,
+  `\.` is a plain dot.
 - **v1.15.2:** fixes: no screen flash around image previews, `Ctrl+C` in a `!` command no
   longer closes Trail, no crash returning from `!`, `:rename` keeps the cursor, and
   `Ctrl+F`/`Ctrl+B` survive `!` on Windows.
