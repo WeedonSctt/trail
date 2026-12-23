@@ -518,6 +518,14 @@ pub struct AppState {
     /// The full text, not the summary the status bar flashes — observable in
     /// tests and the record of what the OS clipboard was handed.
     pub last_yank: Option<String>,
+    /// An OSC 52 sequence waiting to be written to the terminal, after the
+    /// next frame. Set by a yank that could not use the system clipboard; the
+    /// event loop takes it, since only it may write to the terminal.
+    pub pending_osc52: Option<String>,
+    /// Whether the system clipboard took the last yank: `None` until one is
+    /// tried. `Ctrl-v` in the terminal panel pastes Trail's copy only when it
+    /// did not, since the shell has its own paste otherwise.
+    pub system_clipboard: Option<bool>,
     /// Persisted command history for Command Mode.
     pub command_history: CommandHistory,
     /// Tab-completion cycling state for Command Mode. Stored here so it
@@ -641,6 +649,8 @@ impl AppState {
             pending_delete: false,
             notice: None,
             last_yank: None,
+            pending_osc52: None,
+            system_clipboard: None,
             command_history: CommandHistory::new(),
             tab_state: TabState::new(),
             pending_nav_key: None,

@@ -897,3 +897,116 @@ fn term_rejects_what_it_cannot_do() {
         );
     }
 }
+
+// ── Trail's own clipboard ─────────────────────────────────────────────────────
+
+fn ctrl_v() -> crossterm::event::KeyEvent {
+    crossterm::event::KeyEvent::new(
+        crossterm::event::KeyCode::Char('v'),
+        crossterm::event::KeyModifiers::CONTROL,
+    )
+}
+
+/// With `clipboard = "trail"` the yank stays in Trail, and the notice says so.
+#[test]
+fn a_trail_only_yank_says_where_it_went() {
+    use trail::actions::{apply, Action};
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("file.txt"), b"").unwrap();
+    let mut state = trail::app::state::AppState::new(dir.path().to_owned()).unwrap();
+    state.config.set_value("clipboard", "trail").unwrap();
+
+    apply(Action::CopyFilename, &mut state).unwrap();
+
+    assert_eq!(state.last_yank.as_deref(), Some("file.txt"));
+    assert_eq!(state.pending_osc52, None);
+    let notice = state.notice.as_ref().expect("a notice");
+    assert_eq!(
+        notice.text,
+        "copied (Trail only — no system clipboard): file.txt"
+    );
+    assert_eq!(state.error_text(), None);
+}
+
+/// With `clipboard = "terminal"` the yank goes out as OSC 52 after the frame.
+#[test]
+fn a_terminal_yank_queues_osc_52() {
+    use trail::actions::{apply, Action};
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("foo"), b"").unwrap();
+    let mut state = trail::app::state::AppState::new(dir.path().to_owned()).unwrap();
+    state.config.set_value("clipboard", "terminal").unwrap();
+
+    apply(Action::CopyFilename, &mut state).unwrap();
+
+    // TERM=linux on the machine running the tests would keep it in Trail.
+    if std::env::var("TERM").as_deref() != Ok("linux") {
+        assert_eq!(state.pending_osc52.as_deref(), Some("\x1b]52;c;Zm9v\x07"));
+        assert!(state
+            .notice
+            .as_ref()
+            .unwrap()
+            .text
+            .starts_with("yanked through the terminal"));
+    }
+}
+
+/// `Ctrl-v` on the command line types the last yank at the cursor.
+#[test]
+fn ctrl_v_pastes_the_yank_into_the_command_line() {
+    use trail::actions::{apply, Action};
+    use trail::app::mode::Mode;
+    let dir = tempfile::tempdir().unwrap();
+    let mut state = trail::app::state::AppState::new(dir.path().to_owned()).unwrap();
+    state.last_yank = Some("C:\\some path\\x.txt\n".to_owned());
+
+    apply(Action::EnterCommand, &mut state).unwrap();
+    apply(Action::CommandKey(ctrl_v()), &mut state).unwrap();
+
+    match &state.mode {
+        Mode::Command { buffer, cursor, .. } => {
+            assert_eq!(buffer, "C:\\some path\\x.txt");
+            assert_eq!(*cursor, buffer.len());
+        }
+        other => panic!("still in command mode, got {other:?}"),
+    }
+}
+
+/// `Ctrl-v` in search adds the yank to the query; with nothing yanked it says so.
+#[test]
+fn ctrl_v_pastes_the_yank_into_search() {
+    use trail::actions::{apply, Action};
+    use trail::app::mode::Mode;
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("readme.md"), b"").unwrap();
+    let mut state = trail::app::state::AppState::new(dir.path().to_owned()).unwrap();
+
+    apply(Action::EnterSearch, &mut state).unwrap();
+    let action = trail::input::keymap::search(ctrl_v(), &state.config.keymap);
+    assert_eq!(action, Some(Action::SearchPaste));
+    apply(Action::SearchPaste, &mut state).unwrap();
+    assert!(state
+        .notice
+        .as_ref()
+        .unwrap()
+        .text
+        .starts_with("nothing yanked yet"));
+
+    state.last_yank = Some("readme".to_owned());
+    apply(Action::SearchPaste, &mut state).unwrap();
+    match &state.mode {
+        Mode::Search { query, .. } => assert_eq!(query, "readme"),
+        other => panic!("still searching, got {other:?}"),
+    }
+}
+
+/// `:set clipboard` refuses anything but the three modes.
+#[test]
+fn the_clipboard_setting_takes_three_values() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut state = trail::app::state::AppState::new(dir.path().to_owned()).unwrap();
+    for value in ["auto", "terminal", "trail"] {
+        state.config.set_value("clipboard", value).unwrap();
+    }
+    assert!(state.config.set_value("clipboard", "system").is_err());
+}

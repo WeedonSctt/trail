@@ -253,6 +253,8 @@ pub fn search(key: KeyEvent, keymap: &KeymapConfig) -> Option<Action> {
         KeyCode::Char('h') if key.modifiers.contains(KeyModifiers::CONTROL) => {
             Some(Action::SearchDeleteChar)
         }
+        // Pastes Trail's clipboard, the last yank.
+        _ if crate::actions::is_paste_key(&key) => Some(Action::SearchPaste),
         _ => None,
     }
 }

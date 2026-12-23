@@ -158,6 +158,7 @@ struct GeneralOverrides {
     exit_summary: Option<String>,
     text_sync_threshold_kb: Option<usize>,
     delete_mode: Option<String>,
+    clipboard: Option<String>,
     show_version: Option<bool>,
     terminal_title: Option<String>,
     git_status_enabled: Option<bool>,
@@ -183,6 +184,9 @@ impl GeneralOverrides {
         }
         if let Some(delete_mode) = self.delete_mode {
             general.delete_mode = delete_mode;
+        }
+        if let Some(clipboard) = self.clipboard {
+            general.clipboard = clipboard;
         }
         if let Some(show_version) = self.show_version {
             general.show_version = show_version;
