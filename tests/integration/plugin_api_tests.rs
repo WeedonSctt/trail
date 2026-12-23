@@ -547,6 +547,7 @@ trail.register_previewer{
         generation: 7,
         text_sync_threshold_bytes: 1024,
         max_preview_lines: 100,
+        image_area: None,
     };
     use trail::preview::provider::PreviewProvider;
     assert!(provider.can_handle(&entry));
