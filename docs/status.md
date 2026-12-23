@@ -15,7 +15,7 @@ probably newer; check the date first.
 | Current release | **v1.17.0**, released 2026-12-23 from `main` |
 | Published on | GitHub Releases (five platforms) and crates.io as `trail-fm` 1.17.0 |
 | `main` | current, pushed, nothing uncommitted |
-| Unreleased changes | none: `CHANGELOG.md`'s `[Unreleased]` section is empty |
+| Unreleased changes | the clipboard fallback and `Ctrl-v` (`[general] clipboard`), waiting on the maintainer's test |
 | `TODO(phase-N)` markers | none left |
 
 ## 2. What recent releases shipped
