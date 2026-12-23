@@ -111,19 +111,19 @@ test itself).
 | 33 | `:rename` leaves the cursor on the old row | the cursor may point at another file afterwards | **shipped in v1.15.2** — confirmed in WezTerm; §2.28.4 |
 | 34 | A `!` command can blank the terminal tab title in WezTerm | the title does not come back | **resolved** — no longer seen once WezTerm's old console files were renamed (2026-12-23); §2.28.5 |
 | 35 | A tiny image is drawn outside the preview panel | a few-pixel image lands in the bottom-right corner | **planned** — cause not found yet; one attempt tried and taken out (2026-12-23); §2.28.6 |
-| 36 | Preview lines shift sideways after a combining accent | text after `моло́ко́` is drawn in the wrong columns, into the left panel | **fixed on `main`, unreleased** — accents composed or dropped; not hand-tested; §2.28.7 |
+| 36 | Preview lines shift sideways after a combining accent | text after `моло́ко́` is drawn in the wrong columns, into the left panel | **shipped in v1.19.0** — accents composed or dropped; not hand-tested; §2.28.7 |
 | 37 | `:rename` keeps the extension unless a new one is given, with `\.` for a plain dot | renaming means retyping the extension | **shipped in v1.16.0** — confirmed by the maintainer; §2.29 |
 | 38 | Deleting runs in the background, with progress and a clearer prompt | Trail freezes during a large delete, with no sign it is working | **shipped in v1.17.0** — confirmed by the maintainer; §2.30 |
 | 39 | A clipboard inside Trail where there is no system clipboard | `ya`/`yn`/`yc` fail without a desktop | **shipped in v1.18.1** — confirmed by the maintainer; §2.31 |
-| 40 | A git view in the status bar, toggled with `gi` | nothing says who last touched a file, when, or why | **built, on `main`, unreleased** — the maintainer kept the normal layout as it is; §2.32 |
+| 40 | A git view in the status bar, toggled with `gi` | nothing says who last touched a file, when, or why | **shipped in v1.19.0** — tested by the maintainer; the bar showing one thing at a time is item 49; §2.32 |
 | 41 | `Ctrl+C` in a `!` command also closes Trail | stopping a server run with `!` ends Trail with it | **shipped in v1.15.2** — §2.28.8 |
-| 42 | Sixel stalls the file list on each move | moving through images in Windows Terminal hitches briefly | **fixed on `main`, unreleased** — encoded in the worker; not hand-tested; §2.33 |
+| 42 | Sixel stalls the file list on each move | moving through images in Windows Terminal hitches briefly | **shipped in v1.19.0** — encoded in the worker; confirmed in Windows Terminal; §2.33 |
 | 43 | Sixel chosen by itself in Windows Terminal | images need `:set image_protocol sixel` there | **dropped** — the maintainer uses WezTerm, and `:set image_protocol sixel` covers Windows Terminal; §2.34 |
-| 44 | `:anchor` makes the current folder the base for relative paths | `yr` is always relative to where Trail started | **built, on `main`, unreleased** — per tab by default, `Ctrl+C` unaffected; §2.35 |
-| 45 | The preview jumps two rows past a wrapped line | scrolling moves a whole line, however many rows it takes | **fixed on `main`, unreleased** — not hand-tested; §2.36 |
-| 46 | The status bar message disappears at the next key | a message is easy to lose before reading it | **built, on `main`, unreleased** — §2.37 |
-| 47 | `:cd` goes to a typed or pasted path | a path in the clipboard has to be walked to by hand | **built, on `main`, unreleased** — §2.38 |
-| 48 | Find a file anywhere below the current folder | finding a deep file means walking back up and running `!fzf`, whose pick Trail then ignores | **built, on `main`, unreleased** — `/@…`; §2.39 |
+| 44 | `:anchor` makes the current folder the base for relative paths | `yr` is always relative to where Trail started | **shipped in v1.19.0** — per tab by default, `Ctrl+C` unaffected; tested by the maintainer; §2.35 |
+| 45 | The preview jumps two rows past a wrapped line | scrolling moves a whole line, however many rows it takes | **shipped in v1.19.0** — not hand-tested; §2.36 |
+| 46 | The status bar message disappears at the next key | a message is easy to lose before reading it | **shipped in v1.19.0** — tested by the maintainer; §2.37 |
+| 47 | `:cd` goes to a typed or pasted path | a path in the clipboard has to be walked to by hand | **shipped in v1.19.0** — tested by the maintainer; `:cd -` switches between two folders, kept on purpose; §2.38 |
+| 48 | Find a file anywhere below the current folder | finding a deep file means walking back up and running `!fzf`, whose pick Trail then ignores | **shipped in v1.19.0** — `/@…`; the typing freeze found in the test fixed before release; §2.39 |
 | 49 | The status bar shows one thing at a time | with `gi` on, or a message or error showing, the search text and the mark count are hidden | **planned** — waits on a status bar redesign, as the maintainer asked (2026-12-23) |
 | 50 | `gi` says `not a git repository` on a folder that is one | outside a repository, a selected folder that is a repository looks like it is not | **fixed for v1.19.1** — the selection's own lookup decides, and names its branch |
 | 51 | `Tab` after `:cd` matches case | `:cd doc` + `Tab` misses `Documents` on Windows, where paths ignore case | **planned** — found in the maintainer's test, 2026-12-23 |
