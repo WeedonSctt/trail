@@ -51,6 +51,7 @@ async fn render_to_string(state: &mut AppState, width: u16, height: u16) -> Stri
             generation: state.preview.generation,
             text_sync_threshold_bytes: state.config.general.text_sync_threshold_kb * 1024,
             max_preview_lines: state.config.preview.max_lines,
+            image_area: None,
         };
         let content = match registry.preview_for(&entry, &ctx) {
             PreviewOutcome::Ready(c) => c,

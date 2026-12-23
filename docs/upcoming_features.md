@@ -110,14 +110,14 @@ test itself).
 | 32 | A crash when the layout and the frame disagree on the terminal size | `index outside of buffer` on return from a `!` command | **shipped in v1.15.2** — confirmed in WezTerm; §2.28.3 |
 | 33 | `:rename` leaves the cursor on the old row | the cursor may point at another file afterwards | **shipped in v1.15.2** — confirmed in WezTerm; §2.28.4 |
 | 34 | A `!` command can blank the terminal tab title in WezTerm | the title does not come back | **resolved** — no longer seen once WezTerm's old console files were renamed (2026-12-23); §2.28.5 |
-| 35 | A tiny image is drawn outside the preview panel | a few-pixel image lands in the bottom-right corner | **planned** — cause not found yet; §2.28.6 |
+| 35 | A tiny image is drawn outside the preview panel | a few-pixel image lands in the bottom-right corner | **attempted fix on `main`, unreleased** — image written after the frame on Windows; unverified; §2.28.6 |
 | 36 | Preview lines shift sideways after a combining accent | text after `моло́ко́` is drawn in the wrong columns, into the left panel | **fixed on `main`, unreleased** — accents composed or dropped; not hand-tested; §2.28.7 |
 | 37 | `:rename` keeps the extension unless a new one is given, with `\.` for a plain dot | renaming means retyping the extension | **shipped in v1.16.0** — confirmed by the maintainer; §2.29 |
 | 38 | Deleting runs in the background, with progress and a clearer prompt | Trail freezes during a large delete, with no sign it is working | **shipped in v1.17.0** — confirmed by the maintainer; §2.30 |
 | 39 | A clipboard inside Trail where there is no system clipboard | `ya`/`yn`/`yc` fail without a desktop | **shipped in v1.18.1** — confirmed by the maintainer; §2.31 |
 | 40 | A git view in the status bar, toggled with `gi` | nothing says who last touched a file, when, or why | **built, on `main`, unreleased** — the maintainer kept the normal layout as it is; §2.32 |
 | 41 | `Ctrl+C` in a `!` command also closes Trail | stopping a server run with `!` ends Trail with it | **shipped in v1.15.2** — §2.28.8 |
-| 42 | Sixel stalls the file list on each move | moving through images in Windows Terminal hitches briefly | **planned** — §2.33 |
+| 42 | Sixel stalls the file list on each move | moving through images in Windows Terminal hitches briefly | **fixed on `main`, unreleased** — encoded in the worker; not hand-tested; §2.33 |
 | 43 | Sixel chosen by itself in Windows Terminal | images need `:set image_protocol sixel` there | **dropped** — the maintainer uses WezTerm, and `:set image_protocol sixel` covers Windows Terminal; §2.34 |
 | 44 | `:anchor` makes the current folder the base for relative paths | `yr` is always relative to where Trail started | **built, on `main`, unreleased** — per tab by default, `Ctrl+C` unaffected; §2.35 |
 | 45 | The preview jumps two rows past a wrapped line | scrolling moves a whole line, however many rows it takes | **fixed on `main`, unreleased** — not hand-tested; §2.36 |
@@ -1756,6 +1756,15 @@ quantisation) is the costly one, so each new image holds the frame back, against
 Fix: encode off the UI thread, either with ratatui-image's threaded protocol or by having the
 image worker produce the encoded image for the pane's size.
 
+**Fixed 2026-12-23**, the second way. `PreviewCtx::image_area` carries the image area's size
+from the last frame, and the image worker calls `needs_resize` / `resize_encode` for it, as
+`StatefulImage` would have during the draw. The draw then finds nothing to re-encode and
+only places the image. ratatui-image's own `ThreadImage` was passed over: it `unwrap()`s a
+channel send, which would panic the UI if the worker were gone. Still encoded on the UI
+thread: the very first image after Trail starts, before any frame has recorded the pane, and
+one re-encode after the pane changes size (the terminal or tab panel opening). Not verified
+in Windows Terminal.
+
 ### 2.34 Pick sixel by itself in Windows Terminal
 
 On Windows both WezTerm's and the system's ConPTY misplace iTerm2 images (§2.28.6), but
@@ -1777,6 +1786,15 @@ whether it arrives before or after ConPTY's own repaint moves the cursor decides
 lands. Fast movement changes that timing, so now and then it lands right. If that is it,
 a fix would be to make sure ConPTY has finished repainting before the image is sent, for
 example by sending it in a later, separate write. Not tried yet.
+
+**Attempted 2026-12-23**, unverified: the maintainer asked for the issues to be worked
+without hand tests. On Windows with the iTerm2 protocol, `ui::render` takes the image
+sequence out of the frame (`hold_back_image`, leaving its cell skipped), lets the frame be
+flushed, then moves the cursor onto the image's cell and writes the sequence in a write of
+its own (`EraseCells::write_sequence`). It is written again only when it changes, after an
+erase, a resize or a full clear. If ConPTY still renders lazily after the flush, the image
+may still land elsewhere; the next step would then be to delay the write to the next loop
+turn. Other platforms and protocols are unchanged.
 
 ### 2.35 A starting point for relative paths
 

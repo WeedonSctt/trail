@@ -132,6 +132,13 @@ the commits said rather than what the users saw.
   plus a combining mark, such as `моло́ко́`, pushed the rest of the line right and into the
   left panel on Windows. Accents are now joined to their letter where Unicode has a single
   character for it (`é`), and dropped where it has none (`о́` shows as `о`).
+- **Moving through images no longer stalls the list for a moment** with
+  `image_protocol = "sixel"` (and, less noticeably, the others). The image is now encoded for
+  the pane in the background, not while the screen is being drawn.
+- **An attempt at images drawn in the bottom-right corner on Windows** (iTerm2 protocol, as
+  WezTerm uses). The image is now sent after the rest of the screen, with the cursor on its
+  place, so the Windows console layer has finished repainting first. Not yet confirmed in a
+  real terminal.
 
 ## [1.18.1] - 2026-12-23
 

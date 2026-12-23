@@ -439,6 +439,7 @@ fn refresh_preview(state: &mut AppState, registry: &PreviewRegistry, tx: &mpsc::
             generation,
             text_sync_threshold_bytes: state.config.general.text_sync_threshold_kb * 1024,
             max_preview_lines: state.config.preview.max_lines,
+            image_area: image_cells(&state.preview),
         };
         match registry.preview_for(&entry, &ctx) {
             PreviewOutcome::Ready(content) => {
@@ -620,6 +621,8 @@ async fn run_event_loop(
                                     if let Err(e) = terminal.clear() {
                                         tracing::debug!("terminal clear after resize failed: {e}");
                                     }
+                                    // A held-back image went with the screen; it has to be sent again.
+                                    state.screen.image_sent = None;
                                     state.dirty = true;
                                 }
                                 _ => {}
@@ -708,6 +711,19 @@ fn send_osc52(
     {
         tracing::debug!("sending a yank to the terminal's clipboard failed: {e}");
     }
+}
+
+/// The size of the image area inside the preview pane, from the pane interior
+/// the last frame recorded: one row less, for the caption. `None` before the
+/// first frame.
+fn image_cells(preview: &crate::app::state::PreviewSlot) -> Option<ratatui::layout::Rect> {
+    let width = preview.viewport_width;
+    let height = u16::try_from(preview.viewport_height).unwrap_or(u16::MAX);
+    if width == 0 || height == 0 {
+        return None;
+    }
+    let height = if height > 1 { height - 1 } else { height };
+    Some(ratatui::layout::Rect::new(0, 0, width, height))
 }
 
 fn update_title(
@@ -979,6 +995,8 @@ fn run_external(
         if let Err(e) = terminal.clear() {
             tracing::debug!("terminal clear after run_external failed: {e}");
         }
+        // A held-back image went with the screen; it has to be sent again.
+        state.screen.image_sent = None;
         // The child may have set a title of its own (an editor usually does).
         title.forget();
         // Refresh the listing and preview — the subprocess may have changed
