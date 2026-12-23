@@ -111,7 +111,7 @@ test itself).
 | 33 | `:rename` leaves the cursor on the old row | the cursor may point at another file afterwards | **shipped in v1.15.2** — confirmed in WezTerm; §2.28.4 |
 | 34 | A `!` command can blank the terminal tab title in WezTerm | the title does not come back | **resolved** — no longer seen once WezTerm's old console files were renamed (2026-12-23); §2.28.5 |
 | 35 | A tiny image is drawn outside the preview panel | a few-pixel image lands in the bottom-right corner | **planned** — cause not found yet; §2.28.6 |
-| 36 | Preview lines shift sideways after a combining accent | text after `моло́ко́` is drawn in the wrong columns, into the left panel | **planned** — still seen with the system's console layer (2026-12-23); §2.28.7 |
+| 36 | Preview lines shift sideways after a combining accent | text after `моло́ко́` is drawn in the wrong columns, into the left panel | **fixed on `main`, unreleased** — accents composed or dropped; not hand-tested; §2.28.7 |
 | 37 | `:rename` keeps the extension unless a new one is given, with `\.` for a plain dot | renaming means retyping the extension | **shipped in v1.16.0** — confirmed by the maintainer; §2.29 |
 | 38 | Deleting runs in the background, with progress and a clearer prompt | Trail freezes during a large delete, with no sign it is working | **shipped in v1.17.0** — confirmed by the maintainer; §2.30 |
 | 39 | A clipboard inside Trail where there is no system clipboard | `ya`/`yn`/`yc` fail without a desktop | **shipped in v1.18.1** — confirmed by the maintainer; §2.31 |
@@ -1615,6 +1615,14 @@ following text is drawn in the wrong columns, into the left panel. Ratatui and t
 disagree on the width of the combined character. Not reported in the notes; found while
 reading the screenshots. Fix to be designed: likely normalise or strip zero-width combining
 marks in the preview text, or make ratatui's width agree with the terminal's.
+
+**Fixed 2026-12-23** in `preview::provider::sanitize`, which every previewed line passes
+through: the line is composed (NFC), so `e` + U+0301 becomes the single `é`, and any
+zero-width mark left over (canonical combining class above zero) is dropped, so `о́` shows as
+`о`. Spacing marks, which take a column, stay. The cost is a lost stress mark or diacritic
+where Unicode has no precomposed letter; scripts that rely on non-spacing marks (some Indic
+vowel signs) lose them in the preview. File names in the list are not changed. Tested with
+unit tests, not in the maintainer's WezTerm.
 
 **Retest first (2026-12-23).** The screenshot dates from 2026-11-25, when WezTerm still ran
 its own early-2024 console layer, which §2.28.6 later showed to be at fault for other

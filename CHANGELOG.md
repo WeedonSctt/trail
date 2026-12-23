@@ -61,6 +61,10 @@ the commits said rather than what the users saw.
 
 - **The preview scrolls one row at a time past a wrapped line.** `J`/`K` and `Shift+↓`/`↑`
   moved a whole line, so a line wrapped over two or three rows left the pane in one jump.
+- **Text after a combining accent stays in its columns.** A previewed line with a letter
+  plus a combining mark, such as `моло́ко́`, pushed the rest of the line right and into the
+  left panel on Windows. Accents are now joined to their letter where Unicode has a single
+  character for it (`é`), and dropped where it has none (`о́` shows as `о`).
 
 ## [1.18.1] - 2026-12-23
 

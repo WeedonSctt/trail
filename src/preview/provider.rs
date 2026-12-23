@@ -91,14 +91,27 @@ const CONTROL_PLACEHOLDER: char = '·';
 /// dot, so the line keeps its length in cells and the preview stays honest about
 /// what is in the file.
 ///
-/// Bidirectional and zero-width characters are left alone: they are legitimate
-/// text content, and the terminal draws rather than executes them.
+/// Combining marks are composed where Unicode has a single character for the
+/// result (`e` + U+0301 becomes `é`), and those left over are dropped
+/// (`о́`, Cyrillic with a stress mark, becomes `о`). A mark takes no column,
+/// and ratatui counts it so, but a terminal behind the Windows console layer
+/// advanced the cursor for it anyway: every mark pushed the rest of the line
+/// one column right, until it wrapped into the next row and the left panel.
+/// Only zero-width marks go (canonical combining class above zero); spacing
+/// marks, which take a column of their own, stay.
+///
+/// Bidirectional and other zero-width characters are left alone: they are
+/// legitimate text content, and the terminal draws rather than executes them.
 pub fn sanitize(line: &str) -> String {
+    use unicode_normalization::char::canonical_combining_class;
+    use unicode_normalization::UnicodeNormalization;
+
     let mut out = String::with_capacity(line.len());
-    for ch in line.chars() {
+    for ch in line.nfc() {
         match ch {
             '\t' => (0..TAB_WIDTH).for_each(|_| out.push(' ')),
             ch if ch.is_control() => out.push(CONTROL_PLACEHOLDER),
+            ch if canonical_combining_class(ch) != 0 => {}
             ch => out.push(ch),
         }
     }
@@ -356,6 +369,16 @@ impl Default for PreviewRegistry {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sanitize_composes_accents_and_drops_the_marks_left_over() {
+        // `e` + combining acute has a single character; Cyrillic `о` + acute
+        // does not, so the mark goes and the letter stays.
+        assert_eq!(sanitize("cafe\u{301}"), "café");
+        assert_eq!(sanitize("моло\u{301}ко\u{301}"), "молоко");
+        // Precomposed text is untouched.
+        assert_eq!(sanitize("naïve façade"), "naïve façade");
+    }
 
     #[test]
     fn sanitize_leaves_ordinary_text_alone() {

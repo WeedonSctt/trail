@@ -68,6 +68,10 @@ ignore = "0.4.32"
 # --- Preview: text/syntax ---
 syntect = { version = "5", default-features = false, features = ["default-fancy"] } # avoids libonig C dep
 content_inspector = "0.2"   # binary vs. text detection, routes entries to the right PreviewProvider
+# Composes `e` + U+0301 into `é` before a preview line is drawn, and finds the
+# combining marks left over (see `preview::provider::sanitize`). Already in the
+# graph through gix; this pins the same version as a direct dependency.
+unicode-normalization = "0.1.25"
 
 # --- Preview: git ---
 gix = { version = "0.87", features = ["status"] }  # pure Rust; status feature enables is_dirty()
