@@ -4,7 +4,7 @@ A snapshot, not a living spec. It says where things stand on the date below and 
 waiting on whom. When it disagrees with the code or another document, the other one is
 probably newer; check the date first.
 
-**As of 2026-12-14.**
+**As of 2026-12-22.**
 
 ---
 
@@ -12,8 +12,8 @@ probably newer; check the date first.
 
 | | |
 |---|---|
-| Current release | **v1.15.1**, released 2026-12-12 from `main` |
-| Published on | GitHub Releases (five platforms) and crates.io as `trail-fm` 1.15.1 |
+| Current release | **v1.15.2**, released 2026-12-22 from `main` |
+| Published on | GitHub Releases (five platforms) and crates.io as `trail-fm` 1.15.2 |
 | `main` | current, pushed, nothing uncommitted |
 | Unreleased changes | none: `CHANGELOG.md`'s `[Unreleased]` section is empty |
 | `TODO(phase-N)` markers | none left |
@@ -22,6 +22,9 @@ probably newer; check the date first.
 
 The full list is in [`CHANGELOG.md`](../CHANGELOG.md). The last few releases in brief:
 
+- **v1.15.2:** fixes: no screen flash around image previews, `Ctrl+C` in a `!` command no
+  longer closes Trail, no crash returning from `!`, `:rename` keeps the cursor, and
+  `Ctrl+F`/`Ctrl+B` survive `!` on Windows.
 - **v1.15.1:** each account on a shared Linux machine gets its own log, not one shared
   `/tmp/trail.log`.
 - **v1.15.0:** a session summary when Trail exits (`[general] exit_summary`), a progress
