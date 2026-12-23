@@ -339,7 +339,8 @@ Command mode allows you to execute powerful filesystem operations and shell comm
 
   The extension is only the last part: `backup.tar.gz` renamed to `old` becomes `old.gz`.
   A dot-file such as `.bashrc` has no extension. A folder is renamed exactly as typed. A
-  name that really ends in a dot is written `foo\.` (Windows drops a trailing dot anyway).
+  name that really ends in a dot is written `foo\.`; Windows does not allow a name to end in a dot,
+  so there it becomes `foo`.
   The status bar says the name it chose, and the cursor stays on the renamed entry.
 - `:mv <dest>`: Move the selected item to a new destination (relative or absolute)
 - `:cp <dest>`: Copy the selected item to a new destination

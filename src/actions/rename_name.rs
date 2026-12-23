@@ -13,7 +13,8 @@
 //!   dot-file such as `.bashrc` has none.
 //! - A folder is renamed as typed: the escapes apply, the extension rule does not.
 //! - On Windows a backslash left in the final name is an error, since Windows
-//!   does not allow one in a file name.
+//!   does not allow one in a file name, and trailing dots and spaces are
+//!   dropped, as Windows itself would drop them.
 //!
 //! Pure string work, so it is tested without touching the filesystem.
 
@@ -84,6 +85,17 @@ pub fn new_name(
         }
     };
 
+    if name == "." || name == ".." {
+        return Err(RenameNameError::Reserved(name));
+    }
+    // Windows drops trailing dots and spaces from a name when it creates the
+    // entry, so `foo\.` lands as `foo`. Drop them here too, so the name
+    // reported, and the one the cursor follows, is the one that exists.
+    let name = if windows {
+        name.trim_end_matches(['.', ' ']).to_owned()
+    } else {
+        name
+    };
     if name.is_empty() {
         return Err(RenameNameError::Empty);
     }
@@ -186,6 +198,21 @@ mod tests {
             new_name("v1\\.2", "notes.txt", false, true).unwrap(),
             "v1.2.txt"
         );
+    }
+
+    #[test]
+    fn windows_drops_trailing_dots_and_spaces() {
+        let win = |typed: &str, old: &str, is_dir: bool| new_name(typed, old, is_dir, true);
+        assert_eq!(win("bar\\.", "notes.txt", false).unwrap(), "bar");
+        assert_eq!(win("bar\\.", "Makefile", false).unwrap(), "bar");
+        assert_eq!(win("bar\\.", "src", true).unwrap(), "bar");
+        assert_eq!(win("bar. ", "src", true).unwrap(), "bar");
+        assert_eq!(
+            win("\\.\\.\\.", "src", true).unwrap_err(),
+            RenameNameError::Empty
+        );
+        // Elsewhere a trailing dot is part of the name.
+        assert_eq!(new_name("bar\\.", "src", true, false).unwrap(), "bar.");
     }
 
     #[test]
