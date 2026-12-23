@@ -1180,6 +1180,7 @@ fn record_yank(state: &mut AppState, text: Result<String, clipboard::ClipboardEr
             let mode = ClipboardMode::parse(&state.config.general.clipboard)
                 .unwrap_or(ClipboardMode::Auto);
             let mut landed = None;
+            state.system_clipboard = Some(false);
             if mode == ClipboardMode::Auto {
                 match clipboard::set_clipboard(&s) {
                     Ok(()) => {
@@ -1189,7 +1190,6 @@ fn record_yank(state: &mut AppState, text: Result<String, clipboard::ClipboardEr
                     Err(e) => {
                         // Not an error any more: the yank goes elsewhere.
                         tracing::info!("no system clipboard, trying the terminal's: {e}");
-                        state.system_clipboard = Some(false);
                     }
                 }
             }
