@@ -85,6 +85,7 @@ The rows above describe what each component is for. This table names the files t
 | `src/actions/rename_name.rs` | What `:rename` turns the typed text into: the old extension kept unless a new one is given, `\.` and `\\` as escapes |
 | `src/actions/shell_exec.rs` | The suspend/resume sequence for the editor, `!` and `:git` (see below) |
 | `src/actions/clipboard.rs` | `ya`, `yr`, `yn`, `yc`: copying paths, names and content |
+| `src/actions/clipboard_route.rs` | Where a yank goes without a system clipboard: OSC 52 to the terminal, and Trail's own copy that `Ctrl-v` pastes; `[general] clipboard` |
 | `src/config/schema.rs`, `src/config/terminal.rs` | The `serde` structs for every section, their validation, and `:set` |
 | `src/config/mod.rs` | Loading, the `*Overrides` structs, and merging them over the defaults in `default.toml` |
 | `src/config/last_used.rs` | Remembering the file last passed to `--config` |

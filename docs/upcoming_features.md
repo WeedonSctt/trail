@@ -114,7 +114,7 @@ test itself).
 | 36 | Preview lines shift sideways after a combining accent | text after `моло́ко́` is drawn in the wrong columns, into the left panel | **planned** — §2.28.7 |
 | 37 | `:rename` keeps the extension unless a new one is given, with `\.` for a plain dot | renaming means retyping the extension | **shipped in v1.16.0** — confirmed by the maintainer; §2.29 |
 | 38 | Deleting runs in the background, with progress and a clearer prompt | Trail freezes during a large delete, with no sign it is working | **built, waiting on the maintainer's test** — §2.30 |
-| 39 | A clipboard inside Trail where there is no system clipboard | `ya`/`yn`/`yc` fail without a desktop | **planned** — §2.31 |
+| 39 | A clipboard inside Trail where there is no system clipboard | `ya`/`yn`/`yc` fail without a desktop | **built, waiting on the maintainer's test** — §2.31 |
 | 40 | A git view in the status bar, toggled with `gi` | nothing says who last touched a file, when, or why | **planned** — waits on the status bar's normal layout; §2.32 |
 | 41 | `Ctrl+C` in a `!` command also closes Trail | stopping a server run with `!` ends Trail with it | **shipped in v1.15.2** — §2.28.8 |
 | 42 | Sixel stalls the file list on each move | moving through images in Windows Terminal hitches briefly | **planned** — §2.33 |
@@ -1664,6 +1664,19 @@ and fail where there is none.
 - `Ctrl-v` pastes it everywhere Trail takes text: the `:` command line, search, and the
   terminal panel. The terminal panel takes `Ctrl-v` over only when there is no system
   clipboard, since the shell otherwise owns it.
+
+**Built 2026-12-22** (`actions/clipboard_route.rs`). Decided while building:
+
+- OSC 52 has no reply, so Trail cannot know whether the terminal took the text. The notice
+  says `yanked through the terminal`, and Trail keeps its own copy either way. Only
+  `TERM=linux` is ruled out, since the Linux console prints an unknown OSC as text.
+- `Ctrl-v` pastes Trail's copy, the last yank, not the system clipboard: where there is a
+  system clipboard the terminal's own paste already reaches it. Pasted on one line, line
+  breaks as spaces, so a multi-line `yc` cannot submit a command halfway.
+- A config key, `[general] clipboard = "auto" | "terminal" | "trail"`, not in the plan: over
+  SSH with X forwarding the system clipboard is the remote machine's, and `terminal` is the
+  way round it. It also lets the fallback be tried on a desktop.
+- Yanks over 74 kB are not sent through the terminal, which drops long ones whole.
 
 ### 2.32 A git view in the status bar
 

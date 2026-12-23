@@ -615,6 +615,7 @@ async fn run_event_loop(
         if state.dirty {
             ui::render(terminal, state)?;
             update_title(terminal, state, title);
+            send_osc52(terminal, state);
             state.dirty = false;
             last_render = Instant::now();
             state.terminal.frame_drawn();
@@ -631,6 +632,25 @@ async fn run_event_loop(
 /// Points the terminal title at the current directory, as
 /// `[general] terminal_title` asks. A failure is logged and otherwise
 /// ignored: the title is a convenience, not worth ending a session over.
+/// Writes a yank waiting for the terminal's clipboard (OSC 52). Written after
+/// the frame, so it cannot land in the middle of ratatui's output. A failure is
+/// logged: the yank is still in Trail's own clipboard.
+fn send_osc52(
+    terminal: &mut ratatui::Terminal<CrosstermBackend<io::Stdout>>,
+    state: &mut AppState,
+) {
+    let Some(sequence) = state.pending_osc52.take() else {
+        return;
+    };
+    let out = terminal.backend_mut();
+    if let Err(e) = out
+        .write_all(sequence.as_bytes())
+        .and_then(|()| out.flush())
+    {
+        tracing::debug!("sending a yank to the terminal's clipboard failed: {e}");
+    }
+}
+
 fn update_title(
     terminal: &mut ratatui::Terminal<CrosstermBackend<io::Stdout>>,
     state: &AppState,

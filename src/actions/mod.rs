@@ -4,6 +4,7 @@
 //! the state machine testable independently of input handling.
 
 pub mod clipboard;
+pub mod clipboard_route;
 pub mod deletion;
 pub mod fs_ops;
 pub mod progress;
@@ -90,6 +91,9 @@ pub enum Action {
     // ── Search Mode ───────────────────────────────────────────────────────
     /// Append `char` to the Search Mode query and re-run the fuzzy filter.
     SearchAppendChar(char),
+    /// Append Trail's clipboard (the last yank) to the Search Mode query, on
+    /// one line. `Ctrl-v`.
+    SearchPaste,
     /// Delete the last character from the Search Mode query and re-run the
     /// fuzzy filter. No-op if the query is already empty.
     SearchDeleteChar,
@@ -408,6 +412,19 @@ pub fn apply(action: Action, state: &mut AppState) -> Result<(), StateError> {
             state.apply_filter(new_query);
         }
 
+        Action::SearchPaste => {
+            let Some(text) = state.last_yank.as_deref().map(clipboard_route::one_line) else {
+                state.notify(NOTHING_YANKED_HINT);
+                return Ok(());
+            };
+            let new_query = if let Mode::Search { query, .. } = &state.mode {
+                format!("{query}{text}")
+            } else {
+                return Ok(());
+            };
+            state.apply_filter(new_query);
+        }
+
         Action::SearchDeleteChar => {
             let new_query = if let Mode::Search { query, .. } = &state.mode {
                 let mut q = query.clone();
@@ -459,6 +476,18 @@ pub fn apply(action: Action, state: &mut AppState) -> Result<(), StateError> {
         }
 
         // ── Command Mode ─────────────────────────────────────────────────────
+        Action::CommandKey(key) if is_paste_key(&key) => {
+            let Some(text) = state.last_yank.as_deref().map(clipboard_route::one_line) else {
+                state.notify(NOTHING_YANKED_HINT);
+                return Ok(());
+            };
+            if let Mode::Command { buffer, cursor, .. } = &mut state.mode {
+                buffer.insert_str(*cursor, &text);
+                *cursor += text.len();
+                state.dirty = true;
+            }
+        }
+
         Action::CommandKey(key) => {
             use crate::input::command_parser::{feed_with_sources, CompletionSources, FeedResult};
 
@@ -971,6 +1000,9 @@ fn paste_marks(state: &mut AppState, kind: TransferKind) {
     transfer::start(state, kind, "paste", items);
 }
 
+/// Shown when `Ctrl-v` is pressed before anything has been yanked.
+const NOTHING_YANKED_HINT: &str = "nothing yanked yet — ya, yr, yn or yc copies";
+
 /// Shown when a paste is asked for with nothing marked.
 const NOTHING_MARKED_HINT: &str = "nothing is marked — Space marks the selection";
 
@@ -1143,16 +1175,38 @@ const LAST_TAB_HINT: &str = "the last tab stays open — q quits Trail";
 fn record_yank(state: &mut AppState, text: Result<String, clipboard::ClipboardError>) {
     match text {
         Ok(s) => {
-            if let Err(e) = clipboard::set_clipboard(&s) {
-                // Non-fatal: the yank still happened as far as Trail is
-                // concerned, the OS just would not take it.
-                state.set_error(format!("clipboard unavailable: {e}"));
-            } else {
-                // Summarized here rather than in the status bar: a `yc` of a
-                // whole file must not put the file in a one-line widget, and
-                // the notice is the thing that gets logged.
-                state.notify(format!("yanked: {}", clipboard::summarize(&s)));
+            use clipboard_route::{ClipboardMode, Landed};
+            // validate() and `:set` reject anything else, so this is the default.
+            let mode = ClipboardMode::parse(&state.config.general.clipboard)
+                .unwrap_or(ClipboardMode::Auto);
+            let mut landed = None;
+            if mode == ClipboardMode::Auto {
+                match clipboard::set_clipboard(&s) {
+                    Ok(()) => {
+                        state.system_clipboard = Some(true);
+                        landed = Some(Landed::System);
+                    }
+                    Err(e) => {
+                        // Not an error any more: the yank goes elsewhere.
+                        tracing::info!("no system clipboard, trying the terminal's: {e}");
+                        state.system_clipboard = Some(false);
+                    }
+                }
             }
+            let term = std::env::var("TERM").ok();
+            let landed = landed.unwrap_or_else(|| {
+                if mode != ClipboardMode::Trail && clipboard_route::fits_osc52(&s, term.as_deref())
+                {
+                    state.pending_osc52 = Some(clipboard_route::osc52(&s));
+                    Landed::Terminal
+                } else {
+                    Landed::TrailOnly
+                }
+            });
+            // Summarized here rather than in the status bar: a `yc` of a whole
+            // file must not put the file in a one-line widget, and the notice
+            // is the thing that gets logged.
+            state.notify(landed.notice(&clipboard::summarize(&s)));
             state.last_yank = Some(s);
         }
         Err(e) => {
@@ -1370,4 +1424,13 @@ fn execute_parsed_command(cmd: ParsedCommand, state: &mut AppState) -> Result<()
     }
 
     Ok(())
+}
+
+/// Whether `key` is `Ctrl-v`, which pastes Trail's clipboard into a text
+/// field. AltGr (Ctrl+Alt on Windows) is text, never a paste.
+pub fn is_paste_key(key: &crossterm::event::KeyEvent) -> bool {
+    use crossterm::event::{KeyCode, KeyModifiers};
+    matches!(key.code, KeyCode::Char('v' | 'V'))
+        && key.modifiers.contains(KeyModifiers::CONTROL)
+        && !crate::input::is_text_modifiers(key.modifiers)
 }

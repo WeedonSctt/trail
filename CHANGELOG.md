@@ -29,6 +29,22 @@ the commits said rather than what the users saw.
 
 ## [Unreleased]
 
+### Added
+
+- **Yanks work without a system clipboard.** Over SSH, on a server or in a Linux console,
+  `ya`, `yr`, `yn` and `yc` used to fail. They now go to the terminal's own clipboard (OSC
+  52, which WezTerm, kitty, iTerm2, Windows Terminal, foot and Alacritty accept), and Trail
+  keeps its own copy as well.
+- **`Ctrl-v` pastes the last yank** into the `:` command line and into search, and into the
+  terminal panel when there is no system clipboard.
+- **`[general] clipboard`**: `auto` (the default) tries the system clipboard first,
+  `terminal` always uses the terminal's (handy over SSH with X forwarding), and `trail`
+  keeps yanks inside Trail.
+
+### Changed
+
+- A yank that could not reach the system clipboard is no longer reported as an error.
+
 ## [1.17.0] - 2026-12-22
 
 ### Changed

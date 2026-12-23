@@ -115,6 +115,14 @@ impl TrailConfig {
                 DELETE_MODE_REASON,
             ));
         }
+        if crate::actions::clipboard_route::ClipboardMode::parse(&self.general.clipboard).is_none()
+        {
+            return Err(invalid_value(
+                "general.clipboard",
+                &self.general.clipboard,
+                crate::actions::clipboard_route::CLIPBOARD_MODE_REASON,
+            ));
+        }
         if crate::window_title::TitleMode::parse(&self.general.terminal_title).is_none() {
             return Err(invalid_value(
                 "general.terminal_title",
@@ -243,6 +251,16 @@ impl TrailConfig {
                     return Err(invalid_value(key, value, DELETE_MODE_REASON));
                 }
                 self.general.delete_mode = value.trim().to_ascii_lowercase();
+            }
+            "general.clipboard" | "clipboard" => {
+                if crate::actions::clipboard_route::ClipboardMode::parse(value).is_none() {
+                    return Err(invalid_value(
+                        key,
+                        value,
+                        crate::actions::clipboard_route::CLIPBOARD_MODE_REASON,
+                    ));
+                }
+                self.general.clipboard = value.trim().to_ascii_lowercase();
             }
             "general.text_sync_threshold_kb" | "text_sync_threshold_kb" => {
                 self.general.text_sync_threshold_kb = parse_positive_usize(key, value)?;
@@ -420,6 +438,12 @@ pub struct GeneralConfig {
     ///
     /// Parsed by [`crate::actions::fs_ops::DeleteMode::parse`].
     pub delete_mode: String,
+    /// Which clipboards `ya`, `yr`, `yn` and `yc` use: `auto` (the system's,
+    /// else the terminal's, else Trail's own), `terminal` or `trail`.
+    ///
+    /// Parsed by [`crate::actions::clipboard_route::ClipboardMode::parse`];
+    /// read at each yank, so `:set` takes effect at once.
+    pub clipboard: String,
     /// Whether the preview panel's top border carries Trail's version.
     ///
     /// A diagnostic rather than chrome: it answers "which build is this

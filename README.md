@@ -332,7 +332,7 @@ file shows `(empty file)`.
 | `ya` | Copy absolute path to clipboard |
 | `yr` | Copy path relative to the launch directory to clipboard |
 | `yn` | Copy filename to clipboard |
-| `yc` | Copy content to clipboard — file text, or directory listing |
+| `yc` | Copy content to clipboard — file text, or directory listing. With no system clipboard, yanks go to the terminal's clipboard (OSC 52) and Trail's own; `Ctrl-v` pastes Trail's copy on the `:` line, in search, and in the terminal panel |
 | `dd` | Delete selection to the recycle bin — confirm with `y`/`Enter`, cancel with `n`/`Esc`. The prompt counts the items that go, and the delete runs in the background with progress in the status bar. `[general] delete_mode = "permanent"` unlinks instead |
 | `Space` | Mark / unmark the selection (it stays put). Marks survive navigation and are shared by every tab |
 | `Esc` | Clear every mark (`:unmark`) |

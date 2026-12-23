@@ -97,6 +97,7 @@ const ALIASES: &[(&str, &str)] = &[
     ("shell", "general"),
     ("shell_pause", "general"),
     ("delete_mode", "general"),
+    ("clipboard", "general"),
     ("text_sync_threshold_kb", "general"),
     ("show_version", "general"),
     ("terminal_title", "general"),

@@ -58,6 +58,16 @@ text_sync_threshold_kb = 256
 # for the old behaviour, and read the confirmation prompt: it says which one is
 # about to happen.
 delete_mode = "trash"
+# Which clipboards `ya`, `yr`, `yn` and `yc` use: "auto", "terminal" or "trail".
+#
+# "auto" tries the system clipboard; where there is none (over SSH, on a server,
+# in a Linux console) it sends the text to the terminal's clipboard instead
+# (OSC 52, which WezTerm, kitty, iTerm2, Windows Terminal, foot and Alacritty
+# take), and always keeps a copy inside Trail that Ctrl-v pastes.  "terminal"
+# skips the system clipboard: over SSH with X forwarding that one belongs to the
+# remote machine, not the one you are sitting at.  "trail" keeps yanks inside
+# Trail only.
+clipboard = "auto"
 # Show Trail's version on the preview pane's top border.
 #
 # A diagnostic, not decoration: `trail --version` cannot be asked of a session

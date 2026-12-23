@@ -83,6 +83,22 @@ pub fn handle_key(state: &mut AppState, key: &KeyEvent) -> KeyOutcome {
             let page = session.screen().screen().size().0.max(2) as isize / 2;
             session.scroll(if is("scroll_up") { page } else { -page });
         }
+    } else if crate::actions::is_paste_key(key) && state.system_clipboard == Some(false) {
+        // No system clipboard, so the shell's own paste has nothing to give:
+        // Ctrl-v pastes Trail's copy instead. One line only, so a multi-line
+        // `yc` cannot run commands as it arrives.
+        let text = state
+            .last_yank
+            .as_deref()
+            .map(crate::actions::clipboard_route::one_line);
+        match (text, panel.sessions.get(panel.active)) {
+            (Some(text), Some(session)) => {
+                session.scroll_to_bottom();
+                session.write(text.into_bytes());
+            }
+            (None, _) => state.notify("nothing yanked yet — ya, yr, yn or yc copies"),
+            _ => {}
+        }
     } else if let Some(session) = panel.sessions.get(panel.active) {
         let application_cursor = session.screen().screen().application_cursor();
         if let Some(bytes) = keys::encode(key, application_cursor) {

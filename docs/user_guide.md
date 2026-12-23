@@ -98,6 +98,13 @@ the terminal panel is maximized, or the window is too short to fit it, `t` says 
 - `yr`: Copy path relative to the directory Trail was launched from
 - `yn`: Copy filename to clipboard
 - `yc`: Copy content to clipboard — file text, or directory listing
+
+  Where there is no system clipboard (over SSH, on a server, in a Linux console), a yank
+  goes to the terminal's own clipboard instead (OSC 52, which WezTerm, kitty, iTerm2,
+  Windows Terminal, foot and Alacritty accept) and the status bar says `yanked through the
+  terminal`. Trail always keeps its own copy too: `Ctrl-v` pastes the last yank into the `:`
+  command line and into search, and into the terminal panel when there is no system
+  clipboard. `[general] clipboard` chooses: `auto` (the default), `terminal` or `trail`.
 - `dd`: Delete the selected item (prompts for confirmation: `y`/`Enter` to confirm, `n`/`Esc` to cancel).
   It goes to your recycle bin, so it can be restored from there — the prompt reads
   `Recycle 'name'?`. Set `[general] delete_mode = "permanent"` to unlink it instead, after
@@ -322,6 +329,7 @@ Movement therefore uses keys that are not text:
 - `Esc`: Exit Search Mode, leaving the cursor on the selected match — so `dd`, `o`, `:` and
   the rest act on what you found
 - `Backspace` / `Ctrl-h`: Delete the last character of the search query
+- `Ctrl-v`: Add the last thing you yanked in Trail to the query
 
 ## 4. Command Mode
 
@@ -453,6 +461,7 @@ work. Setting `shell = "pwsh -NoProfile -Command"` makes the `./` spelling work 
   marking and yanking are not operations, so they never replace what `@` will repeat. `@` works however
   your keyboard types it — `Shift`+`2` on US English, `AltGr`+`Q` on Spanish, Latin American
   or German layouts.
+- **Pasting**: `Ctrl-v` types the last thing you yanked in Trail (`ya`, `yr`, `yn`, `yc`) at the cursor, on one line.
 - **Auto-completion**: Press `Tab` to cycle through command completions. Command verbs (e.g. `mkdir`, `mv`) and file paths (for `mv` and `cp` destinations) are auto-completed. A destination that is a whole route is completed against the directory that route names, not against the current directory, so `Tab` walks into `nested/`, `../dst/` or an absolute path you pasted in. Directory candidates come back with a trailing separator, so you can keep pressing `Tab` to descend.
 
 ### Paths on Windows
