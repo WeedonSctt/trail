@@ -12,8 +12,8 @@ probably newer; check the date first.
 
 | | |
 |---|---|
-| Current release | **v1.19.2**, released 2026-12-23 from `main` |
-| Published on | GitHub Releases (five platforms) and crates.io as `trail-fm` 1.19.2 |
+| Current release | **v1.19.3**, released 2026-12-23 from `main` |
+| Published on | GitHub Releases (five platforms) and crates.io as `trail-fm` 1.19.3 |
 | `main` | current, pushed, nothing uncommitted |
 | Unreleased changes | fixes from the maintainer's test of v1.19.0, each going out as its own patch release; see `CHANGELOG.md` |
 | `TODO(phase-N)` markers | none left |
@@ -22,6 +22,7 @@ probably newer; check the date first.
 
 The full list is in [`CHANGELOG.md`](../CHANGELOG.md). The last few releases in brief:
 
+- **v1.19.3:** the search box has a cursor.
 - **v1.19.2:** `Tab` completes paths whatever their case on Windows.
 - **v1.19.1:** `gi` on a folder that is a repository, seen from outside one.
 - **v1.19.0:** find below (`/@name`), `:cd <path>`, the git view (`gi`), the anchor for `yr`

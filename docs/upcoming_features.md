@@ -127,7 +127,7 @@ test itself).
 | 49 | The status bar shows one thing at a time | with `gi` on, or a message or error showing, the search text and the mark count are hidden | **planned** — waits on a status bar redesign, as the maintainer asked (2026-12-23) |
 | 50 | `gi` says `not a git repository` on a folder that is one | outside a repository, a selected folder that is a repository looks like it is not | **shipped in v1.19.1** — the selection's own lookup decides, and names its branch |
 | 51 | `Tab` after `:cd` matches case | `:cd doc` + `Tab` misses `Documents` on Windows, where paths ignore case | **shipped in v1.19.2** — case ignored on Windows, as `:mv` patterns already did |
-| 52 | The search box has no cursor | a typo in the middle of a search means erasing back to it | **fixed for v1.19.3** — `←`/`→`, `Home`/`End`, `Delete`; `→` at the end still confirms |
+| 52 | The search box has no cursor | a typo in the middle of a search means erasing back to it | **shipped in v1.19.3** — `←`/`→`, `Home`/`End`, `Delete`; `→` at the end still confirms |
 | 53 | Changes to the `:messages` list | flagged by the maintainer, low priority | **planned** — details to come from the maintainer |
 | 54 | Programs stop taking `Enter` in a terminal tab where Trail has run | `nvim` and `python` (from `!`, from `o`, and later even from the shell in that tab) ignore `Enter`; tabs where Trail never ran are fine | **investigating** — suspected: win32-input-mode left on; a test for the maintainer is in §2.40 |
 
