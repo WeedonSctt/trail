@@ -522,9 +522,11 @@ pub struct AppState {
     /// next frame. Set by a yank that could not use the system clipboard; the
     /// event loop takes it, since only it may write to the terminal.
     pub pending_osc52: Option<String>,
-    /// Whether the system clipboard took the last yank: `None` until one is
-    /// tried. `Ctrl-v` in the terminal panel pastes Trail's copy only when it
-    /// did not, since the shell has its own paste otherwise.
+    /// Whether the last yank is on the system clipboard: `None` until the
+    /// first yank, `Some(false)` when the system clipboard refused it or
+    /// `[general] clipboard` skipped it. `Ctrl-v` in the terminal panel pastes
+    /// Trail's copy only then, since the shell's own paste reaches the system
+    /// clipboard otherwise.
     pub system_clipboard: Option<bool>,
     /// Persisted command history for Command Mode.
     pub command_history: CommandHistory,

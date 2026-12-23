@@ -920,6 +920,8 @@ fn a_trail_only_yank_says_where_it_went() {
 
     assert_eq!(state.last_yank.as_deref(), Some("file.txt"));
     assert_eq!(state.pending_osc52, None);
+    // So the terminal panel's Ctrl-v pastes Trail's copy, not the system's.
+    assert_eq!(state.system_clipboard, Some(false));
     let notice = state.notice.as_ref().expect("a notice");
     assert_eq!(
         notice.text,
