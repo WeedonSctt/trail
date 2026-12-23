@@ -17,8 +17,9 @@
 //!   returns.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::time::Instant;
 
 use nucleo::pattern::{CaseMatching, Normalization};
 use nucleo::{Config, Nucleo};
@@ -55,6 +56,71 @@ pub struct DeepSearch {
     walking: Arc<AtomicBool>,
     scanned: Arc<AtomicUsize>,
     capped: Arc<AtomicBool>,
+    waker: Arc<Waker>,
+}
+
+/// The least time between two wake-ups while the walk runs, so the event loop
+/// has time to read keys between them.
+const WAKE_EVERY_MS: u64 = 50;
+
+/// `Waker::last_ms` before the first tick: the first wake-up is never too soon.
+const NEVER: u64 = u64::MAX;
+
+/// Wakes the event loop with [`WorkerMsg::DeepSearchTick`], at most one queued
+/// at a time and, while the walk runs, at most one per [`WAKE_EVERY_MS`].
+struct Waker {
+    tx: Option<Sender<WorkerMsg>>,
+    /// A tick is queued and not yet taken.
+    queued: AtomicBool,
+    /// When the last tick was sent, in milliseconds since `born`.
+    last_ms: AtomicU64,
+    born: Instant,
+    walking: Arc<AtomicBool>,
+}
+
+impl Waker {
+    fn new(tx: Option<Sender<WorkerMsg>>, walking: Arc<AtomicBool>) -> Waker {
+        Waker {
+            tx,
+            queued: AtomicBool::new(false),
+            last_ms: AtomicU64::new(NEVER),
+            born: Instant::now(),
+            walking,
+        }
+    }
+
+    /// Queues a tick unless one is queued already. Unless `force`, a wake-up
+    /// too soon after the last one is dropped while the walk runs: the next
+    /// path pushed, or the walk's end, wakes the loop again. Once the walk has
+    /// ended the matcher's own wake-ups always pass, so its last result shows.
+    fn wake(&self, force: bool) {
+        let Some(tx) = &self.tx else { return };
+        let now = u64::try_from(self.born.elapsed().as_millis()).unwrap_or(u64::MAX);
+        let last = self.last_ms.load(Ordering::Relaxed);
+        let too_soon = last != NEVER && now.saturating_sub(last) < WAKE_EVERY_MS;
+        if !force && too_soon && self.walking.load(Ordering::Relaxed) {
+            return;
+        }
+        if self.queued.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        self.last_ms.store(now, Ordering::Relaxed);
+        // Only the walk's own thread forces, from the blocking pool, where
+        // waiting for room is allowed: its last tick must not be lost.
+        let sent = if force {
+            tx.blocking_send(WorkerMsg::DeepSearchTick).is_ok()
+        } else {
+            tx.try_send(WorkerMsg::DeepSearchTick).is_ok()
+        };
+        if !sent {
+            self.queued.store(false, Ordering::Release);
+        }
+    }
+
+    /// The queued tick has been taken: the next wake-up may queue another.
+    fn taken(&self) {
+        self.queued.store(false, Ordering::Release);
+    }
 }
 
 impl std::fmt::Debug for DeepSearch {
@@ -79,12 +145,14 @@ impl DeepSearch {
     /// through `wake` with [`WorkerMsg::DeepSearchTick`]. Without a runtime, as
     /// in tests, the walk runs to the end before this returns.
     fn start(root: PathBuf, show_hidden: bool, wake: Option<Sender<WorkerMsg>>) -> DeepSearch {
-        let notify_tx = wake.clone();
-        let notify: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
-            if let Some(tx) = &notify_tx {
-                let _ = tx.try_send(WorkerMsg::DeepSearchTick);
-            }
-        });
+        let walking = Arc::new(AtomicBool::new(true));
+        let waker = Arc::new(Waker::new(wake, walking.clone()));
+        let notify_waker = waker.clone();
+        // Nucleo calls this for every path pushed as well as when its matcher
+        // finishes, so it is throttled: unthrottled, a walk queued a wake-up
+        // per path and the event loop, which drains the queue before it reads
+        // a key, ignored the keyboard until the walk ended.
+        let notify: Arc<dyn Fn() + Send + Sync> = Arc::new(move || notify_waker.wake(false));
         let nucleo = Nucleo::new(Config::DEFAULT.match_paths(), notify, Some(2), 1);
         let search = DeepSearch {
             root: root.clone(),
@@ -92,9 +160,10 @@ impl DeepSearch {
             nucleo,
             needle: String::new(),
             cancel: Arc::new(AtomicBool::new(false)),
-            walking: Arc::new(AtomicBool::new(true)),
+            walking,
             scanned: Arc::new(AtomicUsize::new(0)),
             capped: Arc::new(AtomicBool::new(false)),
+            waker: waker.clone(),
         };
         let walk = Walk {
             root,
@@ -104,7 +173,7 @@ impl DeepSearch {
             walking: search.walking.clone(),
             scanned: search.scanned.clone(),
             capped: search.capped.clone(),
-            wake,
+            waker,
         };
         match tokio::runtime::Handle::try_current() {
             Ok(runtime) => {
@@ -187,7 +256,7 @@ struct Walk {
     walking: Arc<AtomicBool>,
     scanned: Arc<AtomicUsize>,
     capped: Arc<AtomicBool>,
-    wake: Option<Sender<WorkerMsg>>,
+    waker: Arc<Waker>,
 }
 
 impl Walk {
@@ -228,8 +297,8 @@ impl Walk {
             self.scanned.fetch_add(1, Ordering::Relaxed);
         }
         self.walking.store(false, Ordering::Relaxed);
-        if let Some(tx) = &self.wake {
-            let _ = tx.blocking_send(WorkerMsg::DeepSearchTick);
+        if !self.cancel.load(Ordering::Relaxed) {
+            self.waker.wake(true);
         }
     }
 }
@@ -242,6 +311,20 @@ fn relative(path: &Path, root: &Path) -> Option<String> {
         .map(|c| c.as_os_str().to_string_lossy().into_owned())
         .collect();
     (!parts.is_empty()).then(|| parts.join("/"))
+}
+
+/// Drops a finished search on the blocking pool. Dropping nucleo waits for its
+/// matcher threads to stop, up to a second, which the UI thread must not.
+fn discard(search: Option<DeepSearch>) {
+    let Some(search) = search else { return };
+    // Tell the walk to stop now, not when the drop gets to it.
+    search.cancel.store(true, Ordering::Relaxed);
+    match tokio::runtime::Handle::try_current() {
+        Ok(runtime) => {
+            runtime.spawn_blocking(move || drop(search));
+        }
+        Err(_) => drop(search),
+    }
 }
 
 /// The deep search slot on `AppState`: the channel searches wake the event
@@ -266,7 +349,7 @@ impl DeepSlot {
 
     /// Stops the search, if one is running.
     pub fn stop(&mut self) {
-        self.active = None;
+        discard(self.active.take());
     }
 
     /// Matches `needle` below `root`, starting (or restarting) the walk when
@@ -280,6 +363,7 @@ impl DeepSlot {
             .as_ref()
             .map_or(true, |s| s.root != root || s.show_hidden != show_hidden);
         if stale {
+            discard(self.active.take());
             self.active = Some(DeepSearch::start(
                 root.to_path_buf(),
                 show_hidden,
@@ -301,7 +385,9 @@ impl DeepSlot {
     /// when they changed.
     pub fn refresh(&mut self) -> Option<Vec<Entry>> {
         let search = self.active.as_mut()?;
-        let changed = search.tick(5);
+        search.waker.taken();
+        // No wait: the matcher wakes the loop again when it finishes.
+        let changed = search.tick(0);
         (changed || !search.is_walking()).then(|| search.results())
     }
 }
@@ -318,6 +404,35 @@ mod tests {
             Some("a/b.txt")
         );
         assert_eq!(relative(root, root), None);
+    }
+
+    #[test]
+    fn a_walk_wakes_the_loop_rarely_not_once_per_path() {
+        let (tx, mut rx) = tokio::sync::mpsc::channel(1_000);
+        let walking = Arc::new(AtomicBool::new(true));
+        let waker = Waker::new(Some(tx), walking.clone());
+        let mut queued = || std::iter::from_fn(|| rx.try_recv().ok()).count();
+
+        // Nucleo calls notify once per path pushed.
+        for _ in 0..10_000 {
+            waker.wake(false);
+        }
+        assert_eq!(queued(), 1, "one tick queued for the whole burst");
+
+        // Taken, but too soon for another while the walk runs.
+        waker.taken();
+        waker.wake(false);
+        assert_eq!(queued(), 0);
+
+        // The walk's end always gets through.
+        waker.wake(true);
+        assert_eq!(queued(), 1);
+
+        // After the walk, the matcher's wake-ups are not held back.
+        waker.taken();
+        walking.store(false, Ordering::Relaxed);
+        waker.wake(false);
+        assert_eq!(queued(), 1);
     }
 
     #[test]

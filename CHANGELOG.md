@@ -29,6 +29,8 @@ the commits said rather than what the users saw.
 
 ## [Unreleased]
 
+## [1.19.0] - 2026-12-23
+
 ### Added
 
 - **A git view in the status bar, `gi`.** It shows the selected entry's state, the branch
@@ -135,10 +137,16 @@ the commits said rather than what the users saw.
 - **Moving through images no longer stalls the list for a moment** with
   `image_protocol = "sixel"` (and, less noticeably, the others). The image is now encoded for
   the pane in the background, not while the screen is being drawn.
-- **An attempt at images drawn in the bottom-right corner on Windows** (iTerm2 protocol, as
-  WezTerm uses). The image is now sent after the rest of the screen, with the cursor on its
-  place, so the Windows console layer has finished repainting first. Not yet confirmed in a
-  real terminal.
+
+### Known issues
+
+- **The status bar shows one thing at a time.** While the git view is on, or a message or
+  an error is showing, it covers the rest of the bar: the search text you are typing, the
+  number of marked items, and the other status are hidden until the view is closed (`gi`,
+  `Esc`) or the message goes. The git view does follow the selection during a search. A
+  redesign of the status bar is planned to show them side by side.
+- **Images can land in the bottom-right corner in WezTerm on Windows** (issue 35), outside
+  the preview panel. The cause is still being looked for.
 
 ## [1.18.1] - 2026-12-23
 
@@ -566,7 +574,8 @@ every machine has a system clipboard. v1.18.1 is the same release with that test
   itself, and gives up its room to the directory name on a panel too narrow for
   both.
 
-[Unreleased]: https://github.com/WeedonSctt/trail/compare/v1.18.1...HEAD
+[Unreleased]: https://github.com/WeedonSctt/trail/compare/v1.19.0...HEAD
+[1.19.0]: https://github.com/WeedonSctt/trail/compare/v1.18.1...v1.19.0
 [1.18.1]: https://github.com/WeedonSctt/trail/compare/v1.17.0...v1.18.1
 [1.17.0]: https://github.com/WeedonSctt/trail/compare/v1.16.0...v1.17.0
 [1.16.0]: https://github.com/WeedonSctt/trail/compare/v1.15.2...v1.16.0

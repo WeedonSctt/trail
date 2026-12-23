@@ -110,7 +110,7 @@ test itself).
 | 32 | A crash when the layout and the frame disagree on the terminal size | `index outside of buffer` on return from a `!` command | **shipped in v1.15.2** — confirmed in WezTerm; §2.28.3 |
 | 33 | `:rename` leaves the cursor on the old row | the cursor may point at another file afterwards | **shipped in v1.15.2** — confirmed in WezTerm; §2.28.4 |
 | 34 | A `!` command can blank the terminal tab title in WezTerm | the title does not come back | **resolved** — no longer seen once WezTerm's old console files were renamed (2026-12-23); §2.28.5 |
-| 35 | A tiny image is drawn outside the preview panel | a few-pixel image lands in the bottom-right corner | **attempted fix on `main`, unreleased** — image written after the frame on Windows; unverified; §2.28.6 |
+| 35 | A tiny image is drawn outside the preview panel | a few-pixel image lands in the bottom-right corner | **planned** — cause not found yet; one attempt tried and taken out (2026-12-23); §2.28.6 |
 | 36 | Preview lines shift sideways after a combining accent | text after `моло́ко́` is drawn in the wrong columns, into the left panel | **fixed on `main`, unreleased** — accents composed or dropped; not hand-tested; §2.28.7 |
 | 37 | `:rename` keeps the extension unless a new one is given, with `\.` for a plain dot | renaming means retyping the extension | **shipped in v1.16.0** — confirmed by the maintainer; §2.29 |
 | 38 | Deleting runs in the background, with progress and a clearer prompt | Trail freezes during a large delete, with no sign it is working | **shipped in v1.17.0** — confirmed by the maintainer; §2.30 |
@@ -124,6 +124,11 @@ test itself).
 | 46 | The status bar message disappears at the next key | a message is easy to lose before reading it | **built, on `main`, unreleased** — §2.37 |
 | 47 | `:cd` goes to a typed or pasted path | a path in the clipboard has to be walked to by hand | **built, on `main`, unreleased** — §2.38 |
 | 48 | Find a file anywhere below the current folder | finding a deep file means walking back up and running `!fzf`, whose pick Trail then ignores | **built, on `main`, unreleased** — `/@…`; §2.39 |
+| 49 | The status bar shows one thing at a time | with `gi` on, or a message or error showing, the search text and the mark count are hidden | **planned** — waits on a status bar redesign, as the maintainer asked (2026-12-23) |
+| 50 | `gi` says `not a git repository` on a folder that is one | outside a repository, a selected folder that is a repository looks like it is not | **planned** — found in the maintainer's test, 2026-12-23 |
+| 51 | `Tab` after `:cd` matches case | `:cd doc` + `Tab` misses `Documents` on Windows, where paths ignore case | **planned** — found in the maintainer's test, 2026-12-23 |
+| 52 | The search box has no cursor | a typo in the middle of a search means erasing back to it | **planned** — found in the maintainer's test, 2026-12-23 |
+| 53 | Changes to the `:messages` list | flagged by the maintainer, low priority | **planned** — details to come from the maintainer |
 
 ---
 
@@ -1785,16 +1790,16 @@ demand. It fits the ordering theory: ConPTY passes the image sequence straight t
 whether it arrives before or after ConPTY's own repaint moves the cursor decides where it
 lands. Fast movement changes that timing, so now and then it lands right. If that is it,
 a fix would be to make sure ConPTY has finished repainting before the image is sent, for
-example by sending it in a later, separate write. Not tried yet.
+example by sending it in a later, separate write.
 
-**Attempted 2026-12-23**, unverified: the maintainer asked for the issues to be worked
-without hand tests. On Windows with the iTerm2 protocol, `ui::render` takes the image
-sequence out of the frame (`hold_back_image`, leaving its cell skipped), lets the frame be
-flushed, then moves the cursor onto the image's cell and writes the sequence in a write of
-its own (`EraseCells::write_sequence`). It is written again only when it changes, after an
-erase, a resize or a full clear. If ConPTY still renders lazily after the flush, the image
-may still land elsewhere; the next step would then be to delay the write to the next loop
-turn. Other platforms and protocols are unchanged.
+**Tried 2026-12-23 and taken out the same day.** On Windows with the iTerm2 protocol the
+image sequence was held out of the frame, and written after the flush in a write of its own
+with the cursor moved onto the image's cell. In the maintainer's WezTerm every image then
+landed in the same spot, whatever its size: a very small image (`test_b.png`) showed
+whole there, but a large one showed only its top-left corner. So moving the cursor first did
+not move where the image lands, and the separate write made large images worse; it was
+reverted before v1.19.0. Screenshots are with the maintainer. Next: find out where that spot
+is, and whether ConPTY passes the cursor move through at all.
 
 ### 2.35 A starting point for relative paths
 
@@ -1920,6 +1925,14 @@ the one thing given up. Details:
 - The list shows the best 500; the status bar counts all matches and paths walked.
 - `Enter` on a match always goes to its folder and selects it, a folder match included,
   rather than opening a file in the editor as `/` does.
+
+**The maintainer's test, 2026-12-23.** In a large folder typing froze, and even `Esc` took
+4–5 seconds, until the walk reached 200 000 paths. Cause: nucleo calls its notify function
+for every path pushed, each queued a `DeepSearchTick`, and the event loop drains the
+worker queue before it reads a key, so the keyboard waited for the walk. Fixed before
+release: wake-ups are limited to one queued at a time and one per 50 ms while walking, the
+loop's own look at the matcher no longer waits, and a stopped search is dropped on the
+blocking pool (dropping nucleo can wait up to a second for its threads).
 
 The alternative, an fzf plugin, needs the plugin API (`feat/plugins`, not yet on `main`) to
 gain a way to run a command, read what it prints and navigate there. It would serve people

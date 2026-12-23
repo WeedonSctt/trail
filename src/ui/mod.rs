@@ -41,16 +41,6 @@ pub trait EraseCells: Backend {
     /// # Errors
     /// Whatever writing to the terminal fails with.
     fn erase_cells(&mut self, width: u16) -> io::Result<()>;
-
-    /// Writes `sequence` as it is at the cursor and flushes it: an image held
-    /// back from the frame (on Windows, for iTerm2). Does nothing by default,
-    /// which is right for a test backend that draws no images.
-    ///
-    /// # Errors
-    /// Whatever writing to the terminal fails with.
-    fn write_sequence(&mut self, _sequence: &str) -> io::Result<()> {
-        Ok(())
-    }
 }
 
 impl<W: Write> EraseCells for CrosstermBackend<W> {
@@ -59,11 +49,6 @@ impl<W: Write> EraseCells for CrosstermBackend<W> {
             return Ok(());
         }
         write!(self, "\x1b[{width}X")
-    }
-
-    fn write_sequence(&mut self, sequence: &str) -> io::Result<()> {
-        self.write_all(sequence.as_bytes())?;
-        Write::flush(self)
     }
 }
 
@@ -222,19 +207,9 @@ pub fn render<B: EraseCells>(terminal: &mut Terminal<B>, state: &mut AppState) -
         }
     }
     state.screen.image_pane = drawing_image.then_some(panes.preview);
-    // Every cell is drawn again on a new size, or after a clear (ratatui then
-    // has no last frame), so a held-back image must be sent again too.
-    let redraws_all = state
-        .screen
-        .last_frame
-        .as_ref()
-        // `map_or`, not `is_none_or`, which is newer than the minimum Rust.
-        .map_or(true, |frame| frame.area != area);
     if !erase.is_empty() {
         erase_panes(terminal, &mut state.screen, area, &erase)?;
     }
-    let hold_back = holds_back_images();
-    let mut held: Option<(Position, String)> = None;
 
     let completed = terminal.draw(|frame| {
         // Laid out again from the frame's own area. The size read above comes from
@@ -274,72 +249,12 @@ pub fn render<B: EraseCells>(terminal: &mut Terminal<B>, state: &mut AppState) -
         // Drawn last: it borrows `state` mutably, so the read-only panels above
         // must have finished with it.
         preview_panel::draw(frame, panes.preview, state);
-        if hold_back {
-            held = hold_back_image(frame.buffer_mut(), preview_panel::image_area(panes.preview));
-        }
         if state.messages_open {
             messages_panel::draw(frame, panes.nav, state);
         }
     })?;
     state.screen.last_frame = Some(remembered(completed.buffer));
-
-    // The held-back image, in a write of its own after the frame, with the
-    // cursor on its cell; and only when it is new, or was erased or redrawn.
-    match held {
-        Some((at, sequence)) => {
-            let key = (at, hash_of(&sequence));
-            if !erase.is_empty() || redraws_all || state.screen.image_sent != Some(key) {
-                let backend = terminal.backend_mut();
-                backend.set_cursor_position(at)?;
-                backend.write_sequence(&sequence)?;
-                state.screen.image_sent = Some(key);
-            }
-        }
-        None => state.screen.image_sent = None,
-    }
     Ok(())
-}
-
-/// Whether image sequences are held back from the frame and written after it:
-/// on Windows, for the iTerm2 protocol.
-///
-/// Behind the Windows console layer (ConPTY), text is repainted from the
-/// layer's own copy of the screen, but an image sequence it does not know is
-/// passed straight through, at whatever spot its own cursor is on at that
-/// moment. Sent in the middle of a frame, the image landed at the end of the
-/// frame instead, in the bottom-right corner, most of the time
-/// (`docs/upcoming_features.md` §2.28.6). Sent after the frame has been
-/// flushed, with the cursor moved onto the image's cell first, the layer has
-/// finished repainting and its cursor is where the image belongs.
-fn holds_back_images() -> bool {
-    cfg!(windows)
-        && crate::preview::graphics::active() == crate::preview::graphics::ImageProtocol::Iterm2
-}
-
-/// Takes the image sequence out of `area` in `buffer`, leaving its cell
-/// skipped so ratatui writes nothing there, and returns it with its position.
-fn hold_back_image(buffer: &mut Buffer, area: Rect) -> Option<(Position, String)> {
-    let area = area.intersection(buffer.area);
-    for y in area.top()..area.bottom() {
-        for x in area.left()..area.right() {
-            let cell = buffer.cell_mut((x, y))?;
-            if cell.symbol().starts_with('\x1b') {
-                let sequence = cell.symbol().to_owned();
-                cell.set_symbol(" ");
-                cell.set_skip(true);
-                return Some((Position { x, y }, sequence));
-            }
-        }
-    }
-    None
-}
-
-/// A cheap fingerprint of an image sequence, to tell whether it changed.
-fn hash_of(sequence: &str) -> u64 {
-    use std::hash::{Hash, Hasher};
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    sequence.hash(&mut hasher);
-    hasher.finish()
 }
 
 /// Erases the image area of each preview pane in `panes` from the screen and makes
@@ -399,27 +314,4 @@ fn remembered(frame: &Buffer) -> Buffer {
         }
     }
     copy
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_held_back_image_leaves_its_cell_skipped() {
-        let mut buffer = Buffer::empty(Rect::new(0, 0, 20, 10));
-        let sequence = "\x1b]1337;File=inline=1:AAAA\x07";
-        if let Some(cell) = buffer.cell_mut((5, 3)) {
-            cell.set_symbol(sequence);
-        }
-
-        let held = hold_back_image(&mut buffer, Rect::new(2, 1, 10, 6));
-
-        assert_eq!(held, Some((Position { x: 5, y: 3 }, sequence.to_owned())));
-        let cell = buffer.cell((5, 3)).unwrap();
-        assert!(cell.skip, "ratatui must write nothing there");
-        assert_eq!(cell.symbol(), " ");
-        // Nothing to hold back outside the image area.
-        assert_eq!(hold_back_image(&mut buffer, Rect::new(0, 0, 4, 4)), None);
-    }
 }
