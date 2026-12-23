@@ -109,9 +109,9 @@ test itself).
 | 31 | The whole screen flashes around image previews | `.`, `R`, the terminal panel, the tab panel, switching tabs and sorting blank and redraw everything | **shipped in v1.15.2** — only the preview is erased; confirmed in WezTerm; §2.28.2 |
 | 32 | A crash when the layout and the frame disagree on the terminal size | `index outside of buffer` on return from a `!` command | **shipped in v1.15.2** — confirmed in WezTerm; §2.28.3 |
 | 33 | `:rename` leaves the cursor on the old row | the cursor may point at another file afterwards | **shipped in v1.15.2** — confirmed in WezTerm; §2.28.4 |
-| 34 | A `!` command can blank the terminal tab title in WezTerm | the title does not come back | **planned** — needs reproducing in WezTerm first; §2.28.5 |
+| 34 | A `!` command can blank the terminal tab title in WezTerm | the title does not come back | **resolved** — no longer seen once WezTerm's old console files were renamed (2026-12-23); §2.28.5 |
 | 35 | A tiny image is drawn outside the preview panel | a few-pixel image lands in the bottom-right corner | **planned** — cause not found yet; §2.28.6 |
-| 36 | Preview lines shift sideways after a combining accent | text after `моло́ко́` is drawn in the wrong columns, into the left panel | **planned** — §2.28.7 |
+| 36 | Preview lines shift sideways after a combining accent | text after `моло́ко́` is drawn in the wrong columns, into the left panel | **planned** — still seen with the system's console layer (2026-12-23); §2.28.7 |
 | 37 | `:rename` keeps the extension unless a new one is given, with `\.` for a plain dot | renaming means retyping the extension | **shipped in v1.16.0** — confirmed by the maintainer; §2.29 |
 | 38 | Deleting runs in the background, with progress and a clearer prompt | Trail freezes during a large delete, with no sign it is working | **shipped in v1.17.0** — confirmed by the maintainer; §2.30 |
 | 39 | A clipboard inside Trail where there is no system clipboard | `ya`/`yn`/`yc` fail without a desktop | **shipped in v1.18.1** — confirmed by the maintainer; §2.31 |
@@ -122,7 +122,8 @@ test itself).
 | 44 | `:anchor` makes the current folder the base for relative paths | `yr` is always relative to where Trail started | **planned** — per tab by default, `Ctrl+C` unaffected; §2.35 |
 | 45 | The preview jumps two rows past a wrapped line | scrolling moves a whole line, however many rows it takes | **planned** — cause found; §2.36 |
 | 46 | The status bar message disappears at the next key | a message is easy to lose before reading it | **planned** — to settle with the status bar layout; §2.37 |
-| 47 | `:cd` goes to a typed or pasted path | a path in the clipboard has to be walked to by hand | **planned** — §2.38 |
+| 47 | `:cd` goes to a typed or pasted path | a path in the clipboard has to be walked to by hand | **planned** — design approved by the maintainer 2026-12-23; §2.38 |
+| 48 | Find a file anywhere below the current folder | finding a deep file means walking back up and running `!fzf`, whose pick Trail then ignores | **proposed** — to settle; §2.39 |
 
 ---
 
@@ -1545,6 +1546,10 @@ Not built: the fix below rests on how ConPTY forwards titles, which cannot be ch
 and writing two titles back to back may be coalesced by ConPTY into the same dropped one.
 It needs a reproduction in the maintainer's WezTerm first.
 
+**Resolved, 2026-12-23.** Since WezTerm's bundled `conpty.dll` and `OpenConsole.exe` were
+renamed, the maintainer no longer sees it. Nothing changed in Trail; the fix below is kept
+only in case it returns.
+
 **Retest first (2026-12-23).** The cause suspected here is ConPTY's copy of the title, and
 §2.28.6 found WezTerm's own early-2024 ConPTY at fault for other things. With its
 `conpty.dll` and `OpenConsole.exe` renamed, see whether `!` still blanks the title.
@@ -1624,6 +1629,12 @@ its own early-2024 console layer, which §2.28.6 later showed to be at fault for
 things. ratatui counts `о́` as one cell, as WezTerm does; an older ConPTY that gives the
 combining accent a cell of its own would push the rest of the line right exactly as seen.
 Check again with WezTerm's `conpty.dll` and `OpenConsole.exe` renamed before designing a fix.
+
+**Retested 2026-12-23: still seen** with those files renamed, so the system's console layer
+splits the accent too, or the disagreement is elsewhere. `о́` has no precomposed form, so
+normalising to NFC cannot help. Next: check Windows Terminal; if it draws the line right,
+the candidate fix is to drop combining marks from the preview's text on Windows (display
+only, the file is untouched), at the cost of showing `молоко` without its accents.
 
 ### 2.29 `:rename` keeps the extension
 
@@ -1815,6 +1826,37 @@ clipboard for instance (`Ctrl+V` pastes into the command line).
   back through the history.
 - A path that does not exist leaves Trail where it is, with `no such folder: <path>` in the
   status bar.
+
+Approved by the maintainer as written, 2026-12-23.
+
+### 2.39 Find a file anywhere below the current folder
+
+Raised by the maintainer 2026-12-23. Today `/` filters only the current folder. To reach a
+file deep in a tree they walk a few folders up and run `!fzf`, which shows the pick and
+exits, and Trail does nothing with it, so the last step is still by hand.
+
+Finding a file is navigation, so it belongs in Trail itself rather than a plugin. Proposal,
+to settle:
+
+- In search mode, a prefix (the maintainer suggested `@`) switches from "this folder" to
+  "everything below this folder". `@` already names bookmarks in destinations, so the
+  prefix may need to be another character; to decide.
+- The walk runs in a worker and results stream in as they are found (invariant 1), ranked
+  by a fuzzy matcher (`nucleo`, the one Helix uses) and walked with `ignore` (ripgrep's
+  walker), which skips what `.gitignore` and hidden-file settings exclude, so
+  `node_modules` and `.git` do not drown the list. A cap on entries keeps a search from
+  `C:\` bounded.
+- `Enter` goes to the pick's folder and selects it, counted as a jump, so `U` returns.
+- Two new dependencies, to justify in the commit as `CLAUDE.md` §5 asks.
+
+The alternative, an fzf plugin, needs the plugin API (`feat/plugins`, not yet on `main`) to
+gain a way to run a command, read what it prints and navigate there. It would serve people
+who already have fzf, but not anyone else, and on Windows it runs through ConPTY.
+
+**Git.** The maintainer's view, 2026-12-23: git actions (staging, committing) are outside
+"navigation first" and suit a plugin, or `!git` and tools such as lazygit. What stays in
+Trail is information that helps choosing where to go: the status marks in the list and the
+`gi` view (§2.32).
 
 ---
 
