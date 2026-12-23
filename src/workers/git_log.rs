@@ -29,6 +29,10 @@ pub struct LastChange {
     pub author: String,
     /// The first line of the message.
     pub summary: String,
+    /// The branch checked out in the entry's repository, `None` when `HEAD`
+    /// is detached. Shown when the current folder is not in that repository,
+    /// so the status bar has no branch of its own to show.
+    pub branch: Option<String>,
 }
 
 /// What the history says about one entry.
@@ -148,11 +152,18 @@ fn walk(repo: &gix::Repository, relative: &Path) -> Result<EntryHistory, BoxErro
 fn describe(commit: &gix::Commit<'_>) -> Result<LastChange, BoxError> {
     let author = commit.author()?;
     let message = commit.message()?;
+    let branch = commit
+        .repo
+        .head_name()
+        .ok()
+        .flatten()
+        .map(|name| name.shorten().to_string());
     Ok(LastChange {
         hash: commit.id().to_hex_with_len(7).to_string(),
         time: commit.time()?.seconds,
         author: author.name.to_string(),
         summary: message.summary().to_string(),
+        branch,
     })
 }
 

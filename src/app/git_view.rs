@@ -117,20 +117,47 @@ pub struct ViewParts {
 }
 
 /// The view's parts for the selection in `state`, at `now` seconds since the
-/// epoch. `None` outside a repository, where the bar says so instead.
+/// epoch. `None` when the selection is outside any repository, where the bar
+/// says so instead.
+///
+/// Outside a repository the current folder has no git state, but a selected
+/// folder can still be a repository of its own: then its lookup decides, and
+/// the head names the branch from it, `repository · main`.
 pub fn parts(state: &AppState, now: i64) -> Option<ViewParts> {
-    let git = state.git.as_ref()?;
     let entry = state.selected_entry();
-    let entry_state = match entry.and_then(|e| e.git_status.as_ref()) {
-        Some(GitFileStatus::Modified) => "modified",
-        Some(GitFileStatus::Added) => "added",
-        Some(GitFileStatus::Deleted) => "deleted",
-        Some(GitFileStatus::Renamed) => "renamed",
-        Some(GitFileStatus::Untracked) => "untracked",
-        _ => "unchanged",
+    let history = entry.and_then(|e| state.git_view.history(&e.path));
+    let head = match state.git.as_ref() {
+        Some(git) => {
+            let entry_state = match entry.and_then(|e| e.git_status.as_ref()) {
+                Some(GitFileStatus::Modified) => "modified",
+                Some(GitFileStatus::Added) => "added",
+                Some(GitFileStatus::Deleted) => "deleted",
+                Some(GitFileStatus::Renamed) => "renamed",
+                Some(GitFileStatus::Untracked) => "untracked",
+                _ => "unchanged",
+            };
+            let repo_state = if git.is_dirty { "changes" } else { "clean" };
+            format!("{entry_state} · {} · {repo_state}", git.branch)
+        }
+        None => match history {
+            // Not answered yet: whether it is a repository is not known.
+            None => {
+                return Some(ViewParts {
+                    head: "…".to_owned(),
+                    hash: None,
+                    age: None,
+                    author: None,
+                    summary: None,
+                })
+            }
+            Some(EntryHistory::NotRepository) => return None,
+            Some(EntryHistory::Changed(LastChange {
+                branch: Some(branch),
+                ..
+            })) => format!("repository · {branch}"),
+            Some(_) => "repository".to_owned(),
+        },
     };
-    let repo_state = if git.is_dirty { "changes" } else { "clean" };
-    let head = format!("{entry_state} · {} · {repo_state}", git.branch);
     let mut parts = ViewParts {
         head,
         hash: None,
@@ -138,7 +165,6 @@ pub fn parts(state: &AppState, now: i64) -> Option<ViewParts> {
         author: None,
         summary: None,
     };
-    let history = entry.and_then(|e| state.git_view.history(&e.path));
     match history {
         None => parts.hash = Some("…".to_owned()),
         Some(EntryHistory::Changed(change)) => fill(&mut parts, change, now),
@@ -274,6 +300,46 @@ mod tests {
         assert_eq!(ago(200 * 86_400), "6mo ago");
         assert_eq!(ago(3 * 365 * 86_400), "3y ago");
         assert_eq!(ago(-10), "just now", "a clock behind the commit");
+    }
+
+    /// Outside a repository, a selected folder that is one shows its branch
+    /// and last commit, not `not a git repository`.
+    #[test]
+    fn a_repository_selected_from_outside_one_says_so() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("project")).unwrap();
+        let mut state = AppState::new(dir.path().to_owned()).unwrap();
+        state.git = None;
+        let path = state.selected_entry().unwrap().path.clone();
+
+        let head = |state: &AppState| parts(state, 0).map(|p| p.head);
+        assert_eq!(head(&state).as_deref(), Some("…"), "still looking");
+
+        state.git_view.known.insert(
+            path.clone(),
+            EntryHistory::Changed(LastChange {
+                hash: "a1b2c3d".to_owned(),
+                time: 0,
+                author: "Ada".to_owned(),
+                summary: "first".to_owned(),
+                branch: Some("main".to_owned()),
+            }),
+        );
+        let shown = parts(&state, 0).unwrap();
+        assert_eq!(shown.head, "repository · main");
+        assert_eq!(shown.hash.as_deref(), Some("a1b2c3d"));
+
+        state
+            .git_view
+            .known
+            .insert(path.clone(), EntryHistory::NotCommitted);
+        assert_eq!(head(&state).as_deref(), Some("repository"));
+
+        state
+            .git_view
+            .known
+            .insert(path, EntryHistory::NotRepository);
+        assert_eq!(head(&state), None, "the bar says `not a git repository`");
     }
 
     #[test]

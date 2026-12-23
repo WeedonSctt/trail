@@ -1112,16 +1112,35 @@ async fn the_git_view_replaces_the_status_bar_until_esc() {
     let mut state = AppState::new(dir.path().to_owned()).unwrap();
 
     apply(Action::ToggleGitView, &mut state).unwrap();
+    // The lookup runs on the blocking pool, as it does before each frame.
+    let (tx, mut rx) = tokio::sync::mpsc::channel(4);
+    state.git_view.attach(tx);
+    trail::app::git_view::GitView::ensure(&mut state);
+    let answer = tokio::time::timeout(std::time::Duration::from_secs(10), rx.recv())
+        .await
+        .expect("the lookup answers")
+        .expect("the channel stays open");
+    let trail::workers::WorkerMsg::GitEntry { path, history } = answer else {
+        panic!("expected a GitEntry, got {answer:?}");
+    };
+    // A temp folder can sit inside a repository on a developer's machine.
+    let outside = history == trail::workers::git_log::EntryHistory::NotRepository;
+    state.git_view.answered(path, history);
     let rendered = render_to_string(&mut state, 120, 24).await;
-    assert!(
-        rendered.contains("not a git repository"),
-        "outside a repository:\n{rendered}"
-    );
+    if outside {
+        assert!(
+            rendered.contains("not a git repository"),
+            "outside a repository:\n{rendered}"
+        );
+    }
 
+    // As when the git worker reports: its state arrives, and what was looked
+    // up is forgotten.
     state.git = Some(trail::app::state::GitDirState {
         branch: "main".to_owned(),
         is_dirty: true,
     });
+    state.git_view.forget();
     let rendered = render_to_string(&mut state, 120, 24).await;
     assert!(
         rendered.contains("unchanged · main · changes"),
