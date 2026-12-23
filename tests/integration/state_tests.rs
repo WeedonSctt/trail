@@ -1615,3 +1615,45 @@ fn rename_keeps_the_cursor_on_the_renamed_entry() {
 
     assert_eq!(state.selected_entry().unwrap().file_name, "z.txt");
 }
+
+/// `:rename` with no extension keeps the old one, and says what it chose.
+#[test]
+fn rename_keeps_the_extension_when_none_is_typed() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("notes.txt"), b"").unwrap();
+    let mut state = AppState::new(dir.path().to_owned()).unwrap();
+
+    run_command(&mut state, "rename plan");
+
+    assert!(dir.path().join("plan.txt").is_file());
+    assert_eq!(state.selected_entry().unwrap().file_name, "plan.txt");
+    assert_eq!(state.error_text(), None);
+}
+
+/// A folder is renamed exactly as typed, a dot included.
+#[test]
+fn rename_takes_a_folder_name_as_typed() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join("src")).unwrap();
+    let mut state = AppState::new(dir.path().to_owned()).unwrap();
+
+    run_command(&mut state, "rename src.old");
+
+    assert!(dir.path().join("src.old").is_dir());
+}
+
+/// A trailing dot removes the extension; an escaped dot does not count.
+#[test]
+fn rename_dot_rules_reach_the_disk() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("a.txt"), b"").unwrap();
+    std::fs::write(dir.path().join("b.txt"), b"").unwrap();
+    let mut state = AppState::new(dir.path().to_owned()).unwrap();
+
+    run_command(&mut state, "rename bare.");
+    assert!(dir.path().join("bare").is_file());
+
+    state.refresh_onto(&dir.path().join("b.txt")).unwrap();
+    run_command(&mut state, "rename v1\\.2");
+    assert!(dir.path().join("v1.2.txt").is_file());
+}

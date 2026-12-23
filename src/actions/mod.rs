@@ -6,6 +6,7 @@
 pub mod clipboard;
 pub mod fs_ops;
 pub mod progress;
+pub mod rename_name;
 pub mod run_report;
 pub mod shell_exec;
 pub mod transfer;
@@ -1268,10 +1269,20 @@ fn execute_parsed_command(cmd: ParsedCommand, state: &mut AppState) -> Result<()
 
         ParsedCommand::Rename(new_name) => {
             if let Some(entry) = state.selected_entry().cloned() {
-                match fs_ops::rename(&entry.path, &new_name) {
+                let is_dir = entry.path.is_dir();
+                let name =
+                    match rename_name::new_name(&new_name, &entry.file_name, is_dir, cfg!(windows))
+                    {
+                        Ok(name) => name,
+                        Err(e) => {
+                            state.set_error(format!("rename: {e}"));
+                            return Ok(());
+                        }
+                    };
+                match fs_ops::rename(&entry.path, &name) {
                     Ok(renamed) => {
                         state.stats.renamed += 1;
-                        state.clear_notice();
+                        state.notify(format!("renamed to {name}"));
                         // The old path is gone, so a plain refresh would keep
                         // the row and land on whichever entry now sorts there.
                         state.refresh_onto(&renamed)?;

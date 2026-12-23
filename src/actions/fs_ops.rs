@@ -128,14 +128,15 @@ pub fn touch(cwd: &Path, name: &str) -> Result<PathBuf, FsError> {
 /// # Errors
 ///
 /// Returns [`FsError::SourceNotFound`] if `source` does not exist.
-/// Returns [`FsError::InvalidName`] if `new_name` contains path separators.
+/// Returns [`FsError::InvalidName`] if `new_name` is empty, `.`, `..`, or
+/// contains `/` (or `\\` on Windows).
 /// Returns [`FsError::DestExists`] if the target name is already in use.
 /// Returns [`FsError::Io`] for other filesystem errors.
 pub fn rename(source: &Path, new_name: &str) -> Result<PathBuf, FsError> {
     if !source.exists() {
         return Err(FsError::SourceNotFound(source.to_owned()));
     }
-    validate_simple_name(new_name)?;
+    validate_rename(new_name)?;
     let dest = source.parent().unwrap_or(Path::new(".")).join(new_name);
     if dest.exists() {
         return Err(FsError::DestExists(dest));
@@ -511,6 +512,25 @@ fn validate_simple_name(name: &str) -> Result<(), FsError> {
         ));
     }
     if name.contains('/') || name.contains('\\') {
+        return Err(FsError::InvalidName(
+            name.to_owned(),
+            "name must not contain path separators",
+        ));
+    }
+    Ok(())
+}
+
+/// Like [`validate_simple_name`], but a backslash is refused only on Windows:
+/// elsewhere it is an ordinary character in a name, and `:rename a\\b` asks
+/// for exactly that.
+fn validate_rename(name: &str) -> Result<(), FsError> {
+    if name.is_empty() || name == "." || name == ".." {
+        return Err(FsError::InvalidName(
+            name.to_owned(),
+            "name must not be empty, '.' or '..'",
+        ));
+    }
+    if name.contains('/') || (cfg!(windows) && name.contains('\\')) {
         return Err(FsError::InvalidName(
             name.to_owned(),
             "name must not contain path separators",
