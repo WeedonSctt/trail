@@ -7,7 +7,7 @@
   "architecture": {
     "64bit": {
       "url": "https://github.com/WeedonSctt/trail/releases/download/v1.17.0/trail-v1.17.0-x86_64-pc-windows-msvc.zip",
-      "hash": "8384cc1b3cb450c89a2bb6b9c86a7e1fdd5976f75ddcaa37dba8aff5052861c7"
+      "hash": "68425bbb128a2261929d9e2a54c2739421732af82cd5c3a8487b2d2f4b6def9f"
     }
   },
   "extract_dir": "trail-v1.17.0-x86_64-pc-windows-msvc",
