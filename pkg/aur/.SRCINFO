@@ -4,7 +4,7 @@
 # Regenerate after any PKGBUILD change with:
 #   makepkg --printsrcinfo > .SRCINFO
 #
-# NOTE: The sha256sums below are the v1.18.1 digests, from its checksums.txt.
+# NOTE: The sha256sums below are the v1.19.0 digests, from its checksums.txt.
 # This file is generated — after changing PKGBUILD, regenerate it with
 # `makepkg --printsrcinfo > .SRCINFO` rather than editing it by hand.
 
@@ -21,9 +21,9 @@ pkgbase = trail
 	install = trail.install
 
 	source_x86_64 = trail-v1.19.0-x86_64-unknown-linux-gnu.tar.gz::https://github.com/WeedonSctt/trail/releases/download/v1.19.0/trail-v1.19.0-x86_64-unknown-linux-gnu.tar.gz
-	sha256sums_x86_64 = 46e81f8f116b59b3a97f205399daa8d23b09f8ea18726380c977579a16e8927b
+	sha256sums_x86_64 = ba78722a03537cd342d99b2e71334df53187929184ed8f8eb89a02d9b2c7f96e
 
 	source_aarch64 = trail-v1.19.0-aarch64-unknown-linux-gnu.tar.gz::https://github.com/WeedonSctt/trail/releases/download/v1.19.0/trail-v1.19.0-aarch64-unknown-linux-gnu.tar.gz
-	sha256sums_aarch64 = f0106e15e7c83b455df81e9ed7f73863b0b30a6d997a54e3d04ee910b243e9e8
+	sha256sums_aarch64 = c0ccf697072e34675693039c88d31059c3cb615e9fe63889b2901dfbf8a4e5ff
 
 pkgname = trail
