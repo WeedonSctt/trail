@@ -29,7 +29,10 @@ the commits said rather than what the users saw.
 
 ## [Unreleased]
 
-## [1.18.0] - 2026-12-23
+## [1.18.1] - 2026-12-23
+
+v1.18.0 was tagged but never released: its release build stopped on a test that assumed
+every machine has a system clipboard. v1.18.1 is the same release with that test fixed.
 
 ### Added
 
@@ -452,8 +455,8 @@ the commits said rather than what the users saw.
   itself, and gives up its room to the directory name on a panel too narrow for
   both.
 
-[Unreleased]: https://github.com/WeedonSctt/trail/compare/v1.18.0...HEAD
-[1.18.0]: https://github.com/WeedonSctt/trail/compare/v1.17.0...v1.18.0
+[Unreleased]: https://github.com/WeedonSctt/trail/compare/v1.18.1...HEAD
+[1.18.1]: https://github.com/WeedonSctt/trail/compare/v1.17.0...v1.18.1
 [1.17.0]: https://github.com/WeedonSctt/trail/compare/v1.16.0...v1.17.0
 [1.16.0]: https://github.com/WeedonSctt/trail/compare/v1.15.2...v1.16.0
 [1.15.2]: https://github.com/WeedonSctt/trail/compare/v1.15.1...v1.15.2
