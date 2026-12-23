@@ -11,7 +11,7 @@
 #   paru -S trail
 #
 # NOTE ON SHA256 DIGESTS:
-#   The sha256sum values below are the v1.17.0 digests, from its checksums.txt.
+#   The sha256sum values below are the v1.18.1 digests, from its checksums.txt.
 #   On every version bump they must be refreshed alongside `pkgver` — read the
 #   new values from that release's checksums.txt, or run `sha256sum` against
 #   each downloaded archive, then regenerate .SRCINFO.
@@ -39,9 +39,9 @@ options=(!debug)
 source_x86_64=("trail-v${pkgver}-x86_64-unknown-linux-gnu.tar.gz::https://github.com/WeedonSctt/trail/releases/download/v${pkgver}/trail-v${pkgver}-x86_64-unknown-linux-gnu.tar.gz")
 source_aarch64=("trail-v${pkgver}-aarch64-unknown-linux-gnu.tar.gz::https://github.com/WeedonSctt/trail/releases/download/v${pkgver}/trail-v${pkgver}-aarch64-unknown-linux-gnu.tar.gz")
 
-# Filled from the v1.17.0 checksums.txt.
-sha256sums_x86_64=("19c683d7f999ddcaa1b055a5a773380bb7feb5d7f9b1e380060a1774bce5075a")
-sha256sums_aarch64=("d9eb5db804178ff9a819ca44611eae8bad98455e9cbb47c57c1cc46e082f3ac3")
+# Filled from the v1.18.1 checksums.txt.
+sha256sums_x86_64=("46e81f8f116b59b3a97f205399daa8d23b09f8ea18726380c977579a16e8927b")
+sha256sums_aarch64=("f0106e15e7c83b455df81e9ed7f73863b0b30a6d997a54e3d04ee910b243e9e8")
 
 install=trail.install
 

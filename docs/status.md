@@ -12,16 +12,18 @@ probably newer; check the date first.
 
 | | |
 |---|---|
-| Current release | **v1.17.0**, released 2026-12-23 from `main` |
-| Published on | GitHub Releases (five platforms) and crates.io as `trail-fm` 1.17.0 |
+| Current release | **v1.18.1**, released 2026-12-23 from `main` |
+| Published on | GitHub Releases (five platforms) and crates.io as `trail-fm` 1.18.1 |
 | `main` | current, pushed, nothing uncommitted |
-| Unreleased changes | the clipboard fallback and `Ctrl-v` (`[general] clipboard`), waiting on the maintainer's test |
+| Unreleased changes | none in the program: `CHANGELOG.md`'s `[Unreleased]` section is empty |
 | `TODO(phase-N)` markers | none left |
 
 ## 2. What recent releases shipped
 
 The full list is in [`CHANGELOG.md`](../CHANGELOG.md). The last few releases in brief:
 
+- **v1.18.1:** yanks work without a system clipboard (OSC 52 and Trail's own copy), `Ctrl-v`
+  pastes the last yank, `[general] clipboard`. v1.18.0 was tagged but never released.
 - **v1.17.0:** deleting runs in the background with progress in the status bar, and the
   prompt counts the items that go.
 - **v1.16.0:** `:rename` keeps a file's extension unless a new one is typed; `foo.` drops it,
