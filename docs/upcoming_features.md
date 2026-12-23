@@ -129,6 +129,7 @@ test itself).
 | 51 | `Tab` after `:cd` matches case | `:cd doc` + `Tab` misses `Documents` on Windows, where paths ignore case | **planned** — found in the maintainer's test, 2026-12-23 |
 | 52 | The search box has no cursor | a typo in the middle of a search means erasing back to it | **planned** — found in the maintainer's test, 2026-12-23 |
 | 53 | Changes to the `:messages` list | flagged by the maintainer, low priority | **planned** — details to come from the maintainer |
+| 54 | Programs stop taking `Enter` in a terminal tab where Trail has run | `nvim` and `python` (from `!`, from `o`, and later even from the shell in that tab) ignore `Enter`; tabs where Trail never ran are fine | **investigating** — suspected: win32-input-mode left on; a test for the maintainer is in §2.40 |
 
 ---
 
@@ -1934,6 +1935,42 @@ who already have fzf, but not anyone else, and on Windows it runs through ConPTY
 "navigation first" and suit a plugin, or `!git` and tools such as lazygit. What stays in
 Trail is information that helps choosing where to go: the status marks in the list and the
 `gi` view (§2.32).
+
+### 2.40 Programs stop taking `Enter` in a tab where Trail has run
+
+Reported by the maintainer 2026-12-23, in WezTerm and in Windows Terminal, on Windows.
+
+**What happens.** Opening three files from Trail at once left `nvim` unusable: no command,
+no mode change. Afterwards `nvim` failed the same way when started from the shell in that
+tab. Later, `:!python` would not take input either (it did see `Ctrl+C`), and neither would
+`:!nvim`. In Windows Terminal `nvim` opened from Trail mostly worked, but `Enter` did
+nothing, so `:q!` could not be run; `python` failed there too. The deciding observation:
+`nvim` and `python` work normally in any tab, WezTerm or Windows Terminal, **where Trail has
+not been run**.
+
+**Suspected cause, not confirmed.** Since v1.15.2 (§2.28.1) Trail writes
+`shell_exec::RECLAIM_KEY_REPORTING`, `CSI = 0 ; 1 u` (kitty keyboard flags off) and
+`CSI ? 9001 h` (win32-input-mode on), at startup and after every external command, and never
+writes `CSI ? 9001 l`, not even on exit. The mode belongs to the terminal tab, so it outlives
+Trail. In win32-input-mode the terminal sends every key as `CSI Vk ; Sc ; Uc ; Kd ; Cs ; Rc _`,
+which only a console layer that asked for that mode can turn back into keys. Since the
+maintainer renamed WezTerm's bundled `conpty.dll` and `OpenConsole.exe` (§2.28.1), WezTerm
+uses the console layer built into Windows; if that one does not expect the mode, a program
+gets the sequences as text, and `Enter` is the first key anyone notices missing. `Ctrl+C`
+still works because it reaches the program as a signal, not a key. It fits every
+observation, including a shell started after Trail exits. It does not yet explain why
+opening three files was the moment it began, nor exactly why Windows Terminal, whose console
+layer does ask for the mode, also lost `Enter`.
+
+**Test for the maintainer**, in a tab where the problem shows: run
+`Write-Host -NoNewline "`e[?9001l"` (switches the mode off), then `python`. If `Enter` works
+again, this is the cause. Then try `Write-Host -NoNewline "`e[?9001h"` in a fresh tab and
+`python` again: if that breaks `Enter`, it is confirmed both ways.
+
+**Likely fix, once confirmed:** turn the mode off when handing the terminal to a program
+(`!`, `o`, the editor) and on Trail's exit, and turn it back on only when Trail takes the
+terminal back, so Trail's own `Ctrl+.` keeps working. Kept out of the patch releases until
+the test says so.
 
 ---
 

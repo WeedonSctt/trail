@@ -29,6 +29,13 @@ the commits said rather than what the users saw.
 
 ## [Unreleased]
 
+### Known issues
+
+- **On Windows, programs can stop taking `Enter` in a terminal tab where Trail has run**
+  (issue 54): `nvim` and `python`, started from Trail or later from the shell in that tab.
+  A new tab works. The suspected cause, a keyboard mode Trail switches on and never off, is
+  being checked.
+
 ## [1.19.1] - 2026-12-23
 
 ### Fixed
