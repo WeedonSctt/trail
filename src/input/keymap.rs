@@ -168,7 +168,13 @@ pub fn search(key: KeyEvent, keymap: &KeymapConfig) -> Option<Action> {
 
     match key.code {
         KeyCode::Esc => Some(Action::ExitMode),
-        KeyCode::Enter | KeyCode::Right => Some(Action::SearchConfirm),
+        KeyCode::Enter => Some(Action::SearchConfirm),
+        // `→` confirms at the end of the query, as it always did.
+        KeyCode::Right => Some(Action::SearchCursorRight),
+        KeyCode::Left => Some(Action::SearchCursorLeft),
+        KeyCode::Home => Some(Action::SearchCursorHome),
+        KeyCode::End => Some(Action::SearchCursorEnd),
+        KeyCode::Delete => Some(Action::SearchDeleteForward),
         KeyCode::Down => Some(Action::SearchMoveDown),
         KeyCode::Up => Some(Action::SearchMoveUp),
         KeyCode::Backspace => Some(Action::SearchDeleteChar),

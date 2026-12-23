@@ -397,6 +397,28 @@ async fn command_mode_puts_the_cursor_at_the_insertion_point() {
     assert_eq!(cursor, Some((6, 23)));
 }
 
+/// The search box shows where typing goes: after `/a` of `/ab` once `←` moved
+/// back one character.
+#[tokio::test]
+async fn search_mode_puts_the_cursor_at_the_insertion_point() {
+    use trail::actions::{apply, Action};
+    let dir = make_fixture_dir();
+    let mut state = AppState::new(dir.path().to_owned()).unwrap();
+    apply(Action::EnterSearch, &mut state).unwrap();
+    apply(Action::SearchAppendChar('a'), &mut state).unwrap();
+    apply(Action::SearchAppendChar('b'), &mut state).unwrap();
+    apply(Action::SearchCursorLeft, &mut state).unwrap();
+
+    let (rendered, cursor) = render_with_cursor(&mut state, 100, 24).await;
+
+    let last = rendered.lines().last().unwrap();
+    let at = last
+        .find("/ab")
+        .unwrap_or_else(|| panic!("the query is shown:\n{rendered}"));
+    let slash = u16::try_from(last[..at].chars().count()).unwrap();
+    assert_eq!(cursor, Some((slash + 2, 23)), "{last}");
+}
+
 /// A command longer than the terminal has to scroll, not disappear: the tail is
 /// what the user is typing.
 #[tokio::test]

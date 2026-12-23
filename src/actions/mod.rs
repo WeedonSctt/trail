@@ -90,14 +90,26 @@ pub enum Action {
     ExitMode,
 
     // ── Search Mode ───────────────────────────────────────────────────────
-    /// Append `char` to the Search Mode query and re-run the fuzzy filter.
+    /// Insert `char` at the Search Mode query's cursor and re-run the fuzzy
+    /// filter.
     SearchAppendChar(char),
-    /// Append Trail's clipboard (the last yank) to the Search Mode query, on
-    /// one line. `Ctrl-v`.
+    /// Insert Trail's clipboard (the last yank) at the query's cursor, on one
+    /// line. `Ctrl-v`.
     SearchPaste,
-    /// Delete the last character from the Search Mode query and re-run the
-    /// fuzzy filter. No-op if the query is already empty.
+    /// Delete the character before the cursor in the Search Mode query and
+    /// re-run the fuzzy filter. No-op at the start of the query. `Backspace`.
     SearchDeleteChar,
+    /// Delete the character under the cursor. `Delete`.
+    SearchDeleteForward,
+    /// Move the query's cursor one character left. `←`.
+    SearchCursorLeft,
+    /// Move the query's cursor one character right, or at the end of the
+    /// query confirm, as [`Action::SearchConfirm`]. `→`.
+    SearchCursorRight,
+    /// Move the query's cursor to its start. `Home`.
+    SearchCursorHome,
+    /// Move the query's cursor to its end. `End`.
+    SearchCursorEnd,
     /// Move the filtered-list selection down by one row.
     SearchMoveDown,
     /// Move the filtered-list selection up by one row.
@@ -379,6 +391,7 @@ pub fn apply(action: Action, state: &mut AppState) -> Result<(), StateError> {
             state.mode = Mode::Search {
                 query: String::new(),
                 matches: Vec::new(),
+                cursor: 0,
             };
             // Entering Search Mode with an empty query shows all entries.
             state.apply_filter(String::new());
@@ -407,40 +420,60 @@ pub fn apply(action: Action, state: &mut AppState) -> Result<(), StateError> {
         }
 
         // Search Mode actions.
-        Action::SearchAppendChar(ch) => {
-            let new_query = if let Mode::Search { query, .. } = &state.mode {
-                let mut q = query.clone();
-                q.push(ch);
-                q
-            } else {
-                return Ok(());
-            };
-            state.apply_filter(new_query);
-        }
+        Action::SearchAppendChar(ch) => edit_search(state, |query, cursor| {
+            query.insert(*cursor, ch);
+            *cursor += ch.len_utf8();
+        }),
 
         Action::SearchPaste => {
             let Some(text) = state.last_yank.as_deref().map(clipboard_route::one_line) else {
                 state.notify(NOTHING_YANKED_HINT);
                 return Ok(());
             };
-            let new_query = if let Mode::Search { query, .. } = &state.mode {
-                format!("{query}{text}")
-            } else {
-                return Ok(());
-            };
-            state.apply_filter(new_query);
+            edit_search(state, |query, cursor| {
+                query.insert_str(*cursor, &text);
+                *cursor += text.len();
+            });
         }
 
-        Action::SearchDeleteChar => {
-            let new_query = if let Mode::Search { query, .. } = &state.mode {
-                let mut q = query.clone();
-                // Remove the last Unicode scalar (pop handles multi-byte chars).
-                q.pop();
-                q
-            } else {
-                return Ok(());
+        Action::SearchDeleteChar => edit_search(state, |query, cursor| {
+            if let Some((at, _)) = query[..*cursor].char_indices().next_back() {
+                query.remove(at);
+                *cursor = at;
+            }
+        }),
+
+        Action::SearchDeleteForward => edit_search(state, |query, cursor| {
+            if *cursor < query.len() {
+                query.remove(*cursor);
+            }
+        }),
+
+        Action::SearchCursorLeft => edit_search(state, |query, cursor| {
+            if let Some((at, _)) = query[..*cursor].char_indices().next_back() {
+                *cursor = at;
+            }
+        }),
+
+        Action::SearchCursorHome => edit_search(state, |_, cursor| *cursor = 0),
+
+        Action::SearchCursorEnd => edit_search(state, |query, cursor| *cursor = query.len()),
+
+        // `→` moves through the query, and at its end confirms, as it always
+        // did before the query had a cursor.
+        Action::SearchCursorRight => {
+            let at_end = match &state.mode {
+                Mode::Search { query, cursor, .. } => *cursor >= query.len(),
+                _ => return Ok(()),
             };
-            state.apply_filter(new_query);
+            if at_end {
+                return apply(Action::SearchConfirm, state);
+            }
+            edit_search(state, |query, cursor| {
+                if let Some(ch) = query[*cursor..].chars().next() {
+                    *cursor += ch.len_utf8();
+                }
+            });
         }
 
         Action::SearchMoveDown => {
@@ -1048,6 +1081,37 @@ fn set_anchor_here(state: &mut AppState) {
             crate::pathfmt::display(&here)
         ));
     }
+}
+
+/// Edits the Search Mode query and its cursor with `edit`, re-running the
+/// filter when the query changed. Outside Search Mode it does nothing. The
+/// cursor `edit` sees is on a character boundary, and the one it leaves is
+/// put back on one, so a bad edit cannot make a later `insert` panic.
+fn edit_search(state: &mut AppState, edit: impl FnOnce(&mut String, &mut usize)) {
+    let Mode::Search { query, cursor, .. } = &state.mode else {
+        return;
+    };
+    let mut query = query.clone();
+    let mut at = boundary_at_or_before(&query, *cursor);
+    let before = query.clone();
+    edit(&mut query, &mut at);
+    let at = boundary_at_or_before(&query, at);
+    if query != before {
+        state.apply_filter(query);
+    }
+    if let Mode::Search { cursor, .. } = &mut state.mode {
+        *cursor = at;
+    }
+    state.dirty = true;
+}
+
+/// `at`, or the nearest character boundary before it, within `text`.
+fn boundary_at_or_before(text: &str, at: usize) -> usize {
+    let mut at = at.min(text.len());
+    while !text.is_char_boundary(at) {
+        at -= 1;
+    }
+    at
 }
 
 /// Shown when `Ctrl-v` is pressed before anything has been yanked.

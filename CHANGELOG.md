@@ -29,6 +29,13 @@ the commits said rather than what the users saw.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The search box has a cursor.** `←`/`→` and `Home`/`End` move it, typing and `Ctrl-v`
+  insert at it, `Backspace` deletes before it and `Delete` after it, so a typo in the middle
+  of a search no longer means erasing back to it. `→` at the end of the query still opens
+  the match, as it did before.
+
 ## [1.19.2] - 2026-12-23
 
 ### Fixed

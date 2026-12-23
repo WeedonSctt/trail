@@ -372,9 +372,10 @@ Press `/` and type to fuzzy-filter the current directory. Results reorder by mat
 |---|---|
 | *any character* | Typed into the query - every letter is text here, including `j` and `k` |
 | `↓` / `Ctrl-n`, `↑` / `Ctrl-p` | Move through results |
-| `Enter` / `→` | Open the match — enter a directory, or open a file in your editor |
+| `Enter` | Open the match — enter a directory, or open a file in your editor |
+| `←` / `→`, `Home` / `End` | Move the cursor in the query; `→` at its end opens the match, as `Enter` does |
 | `Esc` | Restore the full listing, keeping the cursor on the selected match |
-| `Backspace` / `Ctrl-h` | Delete the last character |
+| `Backspace` / `Ctrl-h`, `Delete` | Delete the character before / after the cursor |
 
 ### Command mode
 

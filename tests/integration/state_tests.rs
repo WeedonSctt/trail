@@ -771,7 +771,70 @@ fn enter_search_action_shows_all_entries() {
     );
 }
 
-// ── Phase 4 Generation Guard Tests ──────────────────────────────────────────
+/// The search box has a cursor: `←`/`→`, `Home`/`End`, typing in the middle,
+/// `Backspace` and `Delete` at the cursor; `→` at the end still confirms.
+#[test]
+fn the_search_query_is_edited_at_its_cursor() {
+    use trail::actions::{apply, Action};
+    let dir = make_filter_dir();
+    let mut state = AppState::new(dir.path().to_owned()).unwrap();
+    let query = |state: &AppState| match &state.mode {
+        Mode::Search { query, cursor, .. } => (query.clone(), *cursor),
+        other => panic!("still searching, got {other:?}"),
+    };
+
+    apply(Action::EnterSearch, &mut state).unwrap();
+    for ch in "rdme".chars() {
+        apply(Action::SearchAppendChar(ch), &mut state).unwrap();
+    }
+    assert_eq!(query(&state), ("rdme".to_owned(), 4));
+
+    // Fix the typo in the middle: `rdme` → `readme`.
+    apply(Action::SearchCursorHome, &mut state).unwrap();
+    apply(Action::SearchCursorRight, &mut state).unwrap();
+    apply(Action::SearchAppendChar('e'), &mut state).unwrap();
+    apply(Action::SearchAppendChar('a'), &mut state).unwrap();
+    assert_eq!(query(&state), ("readme".to_owned(), 3));
+    assert_eq!(
+        state.filter.as_ref().unwrap().query,
+        "readme",
+        "and refiltered"
+    );
+
+    // `Backspace` takes the character before the cursor, `Delete` the one on it.
+    apply(Action::SearchDeleteChar, &mut state).unwrap();
+    assert_eq!(query(&state), ("redme".to_owned(), 2));
+    apply(Action::SearchCursorLeft, &mut state).unwrap();
+    apply(Action::SearchDeleteForward, &mut state).unwrap();
+    assert_eq!(query(&state), ("rdme".to_owned(), 1));
+
+    // Neither end can be passed, and multi-byte characters are stepped whole.
+    apply(Action::SearchCursorHome, &mut state).unwrap();
+    apply(Action::SearchCursorLeft, &mut state).unwrap();
+    apply(Action::SearchDeleteChar, &mut state).unwrap();
+    assert_eq!(query(&state), ("rdme".to_owned(), 0));
+    apply(Action::SearchAppendChar('é'), &mut state).unwrap();
+    apply(Action::SearchCursorLeft, &mut state).unwrap();
+    apply(Action::SearchCursorRight, &mut state).unwrap();
+    assert_eq!(query(&state), ("érdme".to_owned(), 2));
+
+    // `→` at the end confirms, as it did before there was a cursor: here
+    // `readme` selects `readme.md`, which is queued for the editor.
+    apply(Action::SearchCursorHome, &mut state).unwrap();
+    apply(Action::SearchDeleteForward, &mut state).unwrap();
+    apply(Action::SearchCursorRight, &mut state).unwrap();
+    apply(Action::SearchAppendChar('e'), &mut state).unwrap();
+    apply(Action::SearchAppendChar('a'), &mut state).unwrap();
+    assert_eq!(query(&state), ("readme".to_owned(), 3));
+    apply(Action::SearchCursorRight, &mut state).unwrap();
+    assert!(
+        matches!(state.mode, Mode::Search { .. }),
+        "mid-query `→` moves"
+    );
+    apply(Action::SearchCursorEnd, &mut state).unwrap();
+    apply(Action::SearchCursorRight, &mut state).unwrap();
+    assert_eq!(state.mode, Mode::Navigation);
+}
 
 use trail::app::state::PreviewSlot;
 use trail::preview::provider::PreviewContent;
