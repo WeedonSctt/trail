@@ -453,11 +453,16 @@ with a patch release, and annotate the bad release's notes with a pointer to the
     memory-hungry thing here. `release.yml` builds the release binaries.
   - Builds are slower, and a full rebuild can pass the 10-minute tool limit, so run long ones
     in the background.
+  - `cargo publish`'s own verification build (§8 step 7) compiles everything from scratch,
+    and at v1.15.2 it was stopped for lack of memory before uploading anything. If that
+    happens, check that `cargo package --list` holds every tracked file under `src/` plus
+    `build.rs`, then publish with `--no-verify`: `release.yml` has already built and tested
+    the tagged commit. Delete any partial `target/publish` afterwards.
 
   When the maintainer says the RAM is in, delete `.cargo/config.toml` and this entry. The
   `.gitignore` line can stay.
-- Released: **v1.15.1**, from `main`, which is current and pushed. Also on crates.io as
-  `trail-fm` (1.11.1 through 1.15.1, skipping 1.14.0, which never reached it).
+- Released: **v1.15.2**, from `main`, which is current and pushed. Also on crates.io as
+  `trail-fm` (1.11.1 through 1.15.2, skipping 1.14.0, which never reached it).
 - The Homebrew tap (`WeedonSctt/homebrew-trail`), the Scoop bucket
   (`WeedonSctt/trail-scoop-bucket`) and the AUR package **do not exist** (checked
   2026-10-21) — release step 9 has had nowhere to push. `README.md` and

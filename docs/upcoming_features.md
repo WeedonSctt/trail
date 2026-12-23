@@ -105,10 +105,10 @@ test itself).
 | 27 | A result block after a `!` command, with `r` to run it again | `[trail] press Enter to return…` gives no result, and runs merge together on the screen | **done** — v1.13.0; §2.25 |
 | 28 | A session summary printed when Trail exits | nothing says what a session did, or warns about what it left behind: busy shells, unused marks, a copy still running | **done** — v1.15.0, `[general] exit_summary`; §2.26 |
 | 29 | A progress bar for copies and moves: files left, percentage, bytes | `copying 3/10` counts entries, so one large file looks frozen and there is no idea of how much is left | **done** — v1.15.0; §2.27 |
-| 30 | `Ctrl` combinations stop working after a `!` command, on Windows | `Ctrl+.` arrives as `.`, until a new terminal tab is opened | **half fixed on `main`, unreleased** — `Ctrl+F`/`Ctrl+B` work again, `Ctrl+.` still arrives as `.` (tested in WezTerm); §2.28.1 |
-| 31 | The whole screen flashes around image previews | `.`, `R`, the terminal panel, the tab panel, switching tabs and sorting blank and redraw everything | **fixed on `main`, unreleased** — only the preview is erased; confirmed in WezTerm; §2.28.2 |
-| 32 | A crash when the layout and the frame disagree on the terminal size | `index outside of buffer` on return from a `!` command | **fixed on `main`, unreleased** — confirmed in WezTerm; §2.28.3 |
-| 33 | `:rename` leaves the cursor on the old row | the cursor may point at another file afterwards | **fixed on `main`, unreleased** — confirmed in WezTerm; §2.28.4 |
+| 30 | `Ctrl` combinations stop working after a `!` command, on Windows | `Ctrl+.` arrives as `.`, until a new terminal tab is opened | **`Ctrl+F`/`Ctrl+B` shipped in v1.15.2**; `Ctrl+.` is WezTerm's bundled console layer, worked around by renaming its `conpty.dll` and `OpenConsole.exe`; §2.28.1 |
+| 31 | The whole screen flashes around image previews | `.`, `R`, the terminal panel, the tab panel, switching tabs and sorting blank and redraw everything | **shipped in v1.15.2** — only the preview is erased; confirmed in WezTerm; §2.28.2 |
+| 32 | A crash when the layout and the frame disagree on the terminal size | `index outside of buffer` on return from a `!` command | **shipped in v1.15.2** — confirmed in WezTerm; §2.28.3 |
+| 33 | `:rename` leaves the cursor on the old row | the cursor may point at another file afterwards | **shipped in v1.15.2** — confirmed in WezTerm; §2.28.4 |
 | 34 | A `!` command can blank the terminal tab title in WezTerm | the title does not come back | **planned** — needs reproducing in WezTerm first; §2.28.5 |
 | 35 | A tiny image is drawn outside the preview panel | a few-pixel image lands in the bottom-right corner | **planned** — cause not found yet; §2.28.6 |
 | 36 | Preview lines shift sideways after a combining accent | text after `моло́ко́` is drawn in the wrong columns, into the left panel | **planned** — §2.28.7 |
@@ -116,7 +116,7 @@ test itself).
 | 38 | Deleting runs in the background, with progress and a clearer prompt | Trail freezes during a large delete, with no sign it is working | **planned** — §2.30 |
 | 39 | A clipboard inside Trail where there is no system clipboard | `ya`/`yn`/`yc` fail without a desktop | **planned** — §2.31 |
 | 40 | A git view in the status bar, toggled with `gi` | nothing says who last touched a file, when, or why | **planned** — waits on the status bar's normal layout; §2.32 |
-| 41 | `Ctrl+C` in a `!` command also closes Trail | stopping a server run with `!` ends Trail with it | **fixed on `main`, unreleased** — §2.28.8 |
+| 41 | `Ctrl+C` in a `!` command also closes Trail | stopping a server run with `!` ends Trail with it | **shipped in v1.15.2** — §2.28.8 |
 | 42 | Sixel stalls the file list on each move | moving through images in Windows Terminal hitches briefly | **planned** — §2.33 |
 | 43 | Sixel chosen by itself in Windows Terminal | images need `:set image_protocol sixel` there | **dropped** — the maintainer uses WezTerm, and `:set image_protocol sixel` covers Windows Terminal; §2.34 |
 | 44 | `:anchor` makes the current folder the base for relative paths | `yr` is always relative to where Trail started | **planned** — per tab by default, `Ctrl+C` unaffected; §2.35 |
@@ -1602,7 +1602,7 @@ during commands; outside a command Trail is in raw mode, where `Ctrl+C` is a key
 no interrupt, so the only other effect is that `kill -INT` no longer ends Trail on Unix.
 The command itself still stops: a child process starts with the default action. No
 automated test: raising a real interrupt inside the shared test process would end every
-test if the handler were not yet in place. Needs the maintainer's test by hand.
+test if the handler were not yet in place. Confirmed by the maintainer by hand in WezTerm, 2026-12-22.
 
 #### 2.28.7 Lines shift after a combining accent (cause likely)
 
