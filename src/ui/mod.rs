@@ -43,7 +43,7 @@ pub trait EraseCells: Backend {
     fn erase_cells(&mut self, width: u16) -> io::Result<()>;
 
     /// Writes `sequence` as it is at the cursor and flushes it: an image held
-    /// back from the frame (see [`hold_back_image`]). Does nothing by default,
+    /// back from the frame (on Windows, for iTerm2). Does nothing by default,
     /// which is right for a test backend that draws no images.
     ///
     /// # Errors

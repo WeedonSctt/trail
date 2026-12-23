@@ -4,7 +4,7 @@ A snapshot, not a living spec. It says where things stand on the date below and 
 waiting on whom. When it disagrees with the code or another document, the other one is
 probably newer; check the date first.
 
-**As of 2026-12-22.**
+**As of 2026-12-23.**
 
 ---
 
@@ -15,7 +15,7 @@ probably newer; check the date first.
 | Current release | **v1.18.1**, released 2026-12-23 from `main` |
 | Published on | GitHub Releases (five platforms) and crates.io as `trail-fm` 1.18.1 |
 | `main` | current, pushed, nothing uncommitted |
-| Unreleased changes | none in the program: `CHANGELOG.md`'s `[Unreleased]` section is empty |
+| Unreleased changes | on `main`, not hand-tested: the git view (`gi`), `:anchor`, `:cd`, lasting messages and `:messages`, find below (`/@name`), and fixes for issues 35, 36, 42 and 45; see `CHANGELOG.md` |
 | `TODO(phase-N)` markers | none left |
 
 ## 2. What recent releases shipped
