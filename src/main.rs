@@ -578,6 +578,8 @@ async fn run_event_loop(
                                     if let Err(e) = terminal.clear() {
                                         tracing::debug!("terminal clear after resize failed: {e}");
                                     }
+                                    // A held-back image went with the screen; it has to be sent again.
+                                    state.screen.image_sent = None;
                                     state.dirty = true;
                                 }
                                 _ => {}
@@ -852,6 +854,8 @@ fn handle_key_event(
         if let Err(e) = terminal.clear() {
             tracing::debug!("terminal clear after run_external failed: {e}");
         }
+        // A held-back image went with the screen; it has to be sent again.
+        state.screen.image_sent = None;
         // The child may have set a title of its own (an editor usually does).
         title.forget();
         // Refresh the listing and preview — the subprocess may have changed

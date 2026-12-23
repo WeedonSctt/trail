@@ -68,6 +68,10 @@ the commits said rather than what the users saw.
 - **Moving through images no longer stalls the list for a moment** with
   `image_protocol = "sixel"` (and, less noticeably, the others). The image is now encoded for
   the pane in the background, not while the screen is being drawn.
+- **An attempt at images drawn in the bottom-right corner on Windows** (iTerm2 protocol, as
+  WezTerm uses). The image is now sent after the rest of the screen, with the cursor on its
+  place, so the Windows console layer has finished repainting first. Not yet confirmed in a
+  real terminal.
 
 ## [1.18.1] - 2026-12-23
 

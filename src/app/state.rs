@@ -232,6 +232,10 @@ pub struct ScreenMemory {
     /// The last frame as drawn, with image sequences blanked so keeping it costs
     /// no more than the text. `None` until the first frame.
     pub last_frame: Option<ratatui::buffer::Buffer>,
+    /// Where a held-back image was last written, with a fingerprint of its
+    /// sequence, so it is written again only when it changes (`ui::render`,
+    /// Windows and iTerm2 only).
+    pub image_sent: Option<(ratatui::layout::Position, u64)>,
 }
 
 /// Number of lines a page scroll leaves on screen for continuity.
