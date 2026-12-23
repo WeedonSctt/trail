@@ -29,6 +29,12 @@ the commits said rather than what the users saw.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`gi` no longer says `not a git repository` on a folder that is one.** When the current
+  folder is outside any repository but the selected folder is a repository, the git view
+  now shows `repository · <branch>` and that folder's last commit.
+
 ## [1.19.0] - 2026-12-23
 
 ### Added

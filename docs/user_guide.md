@@ -138,7 +138,8 @@ Pick files in one place and copy or move them to another — even another tab.
   last commit that changed anything inside it. It follows the selection as you move, until
   `gi` again or `Esc` (which then leaves your marks alone). On a narrow bar the message is
   shortened first, then the author, the age and the hash go. Outside a repository it says
-  `not a git repository`.
+  `not a git repository`, unless the selected folder is a repository itself: then it shows
+  `repository · main` and that folder's last commit.
 - `v`: Visual mode, for marking a range. `v` anchors it on the selection; `j`/`k`, the
   arrows, `G` and `gg` extend it, and it is highlighted as you go (the status bar reads
   `VISUAL` and `4 selected`). Then:
