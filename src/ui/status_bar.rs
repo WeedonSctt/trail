@@ -197,6 +197,11 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &AppState) {
     } else {
         format!("{} items ", state.status.entry_count)
     };
+    // While `:anchor` has moved the base `yr` measures from, say where to.
+    let right_text = match crate::app::anchor::label(state) {
+        Some(anchor) => format!("{anchor}  {right_text}"),
+        None => right_text,
+    };
     let right = Paragraph::new(Line::from(Span::styled(right_text, styles.status)));
     frame.render_widget(right, sections[2]);
 }

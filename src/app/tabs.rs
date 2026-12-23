@@ -32,6 +32,9 @@ pub struct TabState {
     /// downloads folder, and having to re-pick it on every switch would make
     /// the setting useless.
     pub sort: SortSettings,
+    /// This tab's anchor (`:anchor`), the folder `yr` measures from; `None`
+    /// for the launch folder. Read only under `anchor_scope = "tab"`.
+    pub anchor: Option<PathBuf>,
 }
 
 impl TabState {
@@ -47,6 +50,7 @@ impl TabState {
             selected: 0,
             history: NavigationHistory::new(),
             sort,
+            anchor: None,
         }
     }
 }

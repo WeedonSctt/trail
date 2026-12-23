@@ -158,6 +158,13 @@ impl TrailConfig {
                 "must be greater than zero",
             ));
         }
+        if crate::app::anchor::AnchorScope::parse(&self.navigation.anchor_scope).is_none() {
+            return Err(invalid_value(
+                "navigation.anchor_scope",
+                &self.navigation.anchor_scope,
+                crate::app::anchor::ANCHOR_SCOPE_REASON,
+            ));
+        }
         // `navigation.scroll_margin` needs no range check: zero is "no margin",
         // and a margin larger than half the pane is capped at render time, where
         // the pane height is known, rather than rejected here, where it is not.
@@ -315,6 +322,16 @@ impl TrailConfig {
                     return Err(invalid_value(key, value, "must be greater than zero"));
                 }
                 self.plugins.budget_ms = budget;
+            }
+            "navigation.anchor_scope" | "anchor_scope" => {
+                if crate::app::anchor::AnchorScope::parse(value).is_none() {
+                    return Err(invalid_value(
+                        key,
+                        value,
+                        crate::app::anchor::ANCHOR_SCOPE_REASON,
+                    ));
+                }
+                self.navigation.anchor_scope = value.trim().to_ascii_lowercase();
             }
             "navigation.scroll_margin" | "scroll_margin" => {
                 self.navigation.scroll_margin = parse_usize(key, value)?;
@@ -498,6 +515,11 @@ pub struct NavigationConfig {
     /// keys this is not per tab — it describes the panel rather than a place
     /// you are working.
     pub entry_details: String,
+    /// Whether each tab has its own anchor (`:anchor`, the folder `yr` is
+    /// relative to): `tab` or `shared`.
+    ///
+    /// Parsed by [`crate::app::anchor::AnchorScope::parse`]; read at each use.
+    pub anchor_scope: String,
     /// Rows kept between the selection and the top or bottom of the pane
     /// while scrolling, like vim's `scrolloff`.
     ///
@@ -841,6 +863,7 @@ const NAV_ACTIONS: &[&str] = &[
     "switch_tab_prev",
     "toggle_tab_panel",
     "git_view",
+    "set_anchor",
     "preview_scroll_down",
     "preview_scroll_up",
     "preview_page_down",

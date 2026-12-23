@@ -413,6 +413,7 @@ fn nav_action_from_name(name: &str) -> Option<Action> {
         "toggle_mark" => Some(Action::ToggleMark),
         "clear_marks" => Some(Action::ClearMarks),
         "git_view" => Some(Action::ToggleGitView),
+        "set_anchor" => Some(Action::SetAnchor),
         "paste_copy" => Some(Action::PasteMarks(TransferKind::Copy)),
         "paste_move" => Some(Action::PasteMarks(TransferKind::Move)),
         "enter_visual" => Some(Action::EnterVisual),

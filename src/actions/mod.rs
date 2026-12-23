@@ -150,6 +150,8 @@ pub enum Action {
     ClearMarks,
     /// Show or hide the git view in the status bar (`gi`).
     ToggleGitView,
+    /// Make the current folder the anchor `yr` measures from (`ga`).
+    SetAnchor,
     /// Copy (`pp`) or move (`pm`) every marked entry into `cwd`.
     PasteMarks(TransferKind),
     /// Enter visual mode (`v`), anchoring a range at the selection.
@@ -676,10 +678,11 @@ pub fn apply(action: Action, state: &mut AppState) -> Result<(), StateError> {
 
         Action::CopyRelPath => {
             if let Some(entry) = state.selected_entry().cloned() {
-                // Relative to where Trail was launched, not to the directory
-                // being browsed — see `AppState::launch_dir`. Against `cwd`
-                // this yanked the bare file name, duplicating `yn`.
-                let base = state.launch_dir.clone();
+                // Relative to the anchor, which is where Trail was launched
+                // unless `:anchor` moved it — not to the directory being
+                // browsed: against `cwd` this yanked the bare file name,
+                // duplicating `yn`.
+                let base = crate::app::anchor::base(state).to_path_buf();
                 record_yank(state, clipboard::relative_path_text(&entry.path, &base));
             }
         }
@@ -756,6 +759,8 @@ pub fn apply(action: Action, state: &mut AppState) -> Result<(), StateError> {
             state.git_view.toggle();
             state.dirty = true;
         }
+
+        Action::SetAnchor => set_anchor_here(state),
 
         Action::EnterVisual => {
             if state.mode == Mode::Navigation {
@@ -1063,6 +1068,20 @@ fn paste_marks(state: &mut AppState, kind: TransferKind) {
         .collect();
     let origin = announce::acting(state);
     transfer::start(state, kind, "paste", origin, items);
+}
+
+/// Makes the current folder the anchor, and says so.
+fn set_anchor_here(state: &mut AppState) {
+    let here = state.cwd.clone();
+    crate::app::anchor::set(state, Some(here.clone()));
+    if here == state.launch_dir {
+        state.notify("anchor: the folder Trail started in — yr is relative to it");
+    } else {
+        state.notify(format!(
+            "anchor: {} — yr is relative to it",
+            crate::pathfmt::display(&here)
+        ));
+    }
 }
 
 /// Shown when `Ctrl-v` is pressed before anything has been yanked.
@@ -1502,6 +1521,16 @@ fn execute_parsed_command(cmd: ParsedCommand, state: &mut AppState) -> Result<()
                     state.set_error(format!("bookmark: {e}"));
                 }
             }
+        }
+
+        ParsedCommand::Anchor { reset: false } => set_anchor_here(state),
+
+        ParsedCommand::Anchor { reset: true } => {
+            crate::app::anchor::set(state, None);
+            state.notify(format!(
+                "anchor reset — yr is relative to {}",
+                crate::pathfmt::display(&state.launch_dir)
+            ));
         }
 
         ParsedCommand::Jump(name) => match state.bookmark_jump(&name) {

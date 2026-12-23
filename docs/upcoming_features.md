@@ -119,7 +119,7 @@ test itself).
 | 41 | `Ctrl+C` in a `!` command also closes Trail | stopping a server run with `!` ends Trail with it | **shipped in v1.15.2** — §2.28.8 |
 | 42 | Sixel stalls the file list on each move | moving through images in Windows Terminal hitches briefly | **planned** — §2.33 |
 | 43 | Sixel chosen by itself in Windows Terminal | images need `:set image_protocol sixel` there | **dropped** — the maintainer uses WezTerm, and `:set image_protocol sixel` covers Windows Terminal; §2.34 |
-| 44 | `:anchor` makes the current folder the base for relative paths | `yr` is always relative to where Trail started | **planned** — per tab by default, `Ctrl+C` unaffected; §2.35 |
+| 44 | `:anchor` makes the current folder the base for relative paths | `yr` is always relative to where Trail started | **built, on `main`, unreleased** — per tab by default, `Ctrl+C` unaffected; §2.35 |
 | 45 | The preview jumps two rows past a wrapped line | scrolling moves a whole line, however many rows it takes | **planned** — cause found; §2.36 |
 | 46 | The status bar message disappears at the next key | a message is easy to lose before reading it | **planned** — to settle with the status bar layout; §2.37 |
 | 47 | `:cd` goes to a typed or pasted path | a path in the clipboard has to be walked to by hand | **planned** — design approved by the maintainer 2026-12-23; §2.38 |
@@ -1786,6 +1786,11 @@ from then on. The status bar shows it while it differs from the launch folder, a
   means leave without moving the shell; `q` already leaves it wherever Trail is.
 - It changes `yr`, and later features that need a base folder the same way, a git view
   for instance.
+
+**Built 2026-12-23** (`app/anchor.rs`). The open names, chosen while building: the key is
+`ga` (`set_anchor` in `[keymap.navigation]`), and the config key is `[navigation]
+anchor_scope = "tab" | "shared"`, default `tab`. The status bar's right section reads
+`anchor: <folder name>` while one is set. Anchoring on the launch folder clears it.
 
 ### 2.36 The preview jumps two rows past a wrapped line (cause found)
 

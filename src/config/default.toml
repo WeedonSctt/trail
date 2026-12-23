@@ -119,6 +119,12 @@ dirs_first = true
 # `none`: the name is what you navigate by, and the preview pane already shows
 # size and modification time for whatever is selected.
 entry_details = "none"
+# Whether each tab has its own anchor: tab | shared.
+#
+# `:anchor` (or `ga`) makes the current folder the base `yr` copies paths
+# relative to, instead of the folder Trail started in.  With `tab`, each tab
+# keeps its own, which suits a tab per project; `shared` keeps one for all tabs.
+anchor_scope = "tab"
 # Rows kept between the selection and the top or bottom of the panel while
 # scrolling -- vim's `scrolloff`.  The margin gives up at the true ends of the
 # listing, so the first entry still reaches the top row and the last entry the
@@ -242,6 +248,9 @@ paste_move = "pm"
 # the branch, the last commit that changed it, how long ago, who, and why.  It
 # follows the selection until gi again or Esc.
 git_view = "gi"
+# Make the current folder the anchor: the base `yr` copies paths relative to.
+# `:anchor reset` returns to the folder Trail started in.
+set_anchor = "ga"
 # Visual mode: v anchors a range at the selection, and moving extends it.
 # Space or v adds the range to the marks, h/l add it and then navigate, dd
 # deletes it, Esc abandons it.

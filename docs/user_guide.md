@@ -95,7 +95,12 @@ the terminal panel is maximized, or the window is too short to fit it, `t` says 
 
 ### File Operations
 - `ya`: Copy absolute path of the selected item to clipboard
-- `yr`: Copy path relative to the directory Trail was launched from
+- `yr`: Copy path relative to the anchor: the directory Trail was launched from, unless `ga`
+  or `:anchor` moved it
+- `ga`: Make the current directory the anchor, so `yr` copies paths relative to it. The status
+  bar shows `anchor: <folder>` while one is set; `:anchor reset` returns to the launch
+  directory. Each tab has its own unless `[navigation] anchor_scope = "shared"`, and a new
+  tab starts without one. It never changes where `Ctrl-c` leaves your shell.
 - `yn`: Copy filename to clipboard
 - `yc`: Copy content to clipboard — file text, or directory listing
 
@@ -383,6 +388,8 @@ Command mode allows you to execute powerful filesystem operations and shell comm
   on its own flips whichever order is already in use
 - `:bookmark <name>` (or `:bm`): Bookmark the current directory (defaults to directory base name if no name provided)
 - `:jump <name>` (or `:j`): Jump to a previously saved bookmark
+- `:anchor`: Make the current directory the base `yr` copies paths relative to (the same as
+  `ga`). `:anchor reset` returns to the directory Trail was launched from.
 - `:unmark`: Clear every mark (the same as `Esc` in Navigation Mode)
 - `:term`, `:term new [profile]`, `:term close`, `:term <n>`, `:term max`: Drive the
   terminal panel — see [Terminal Panel](#5-terminal-panel)

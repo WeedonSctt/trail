@@ -83,7 +83,7 @@ src/
   terminal/        the terminal panel: mod.rs (TerminalPanel), input (keys, :term),
                    session (one shell: pty + threads), keys, profile, busy
   app/             state.rs (AppState), mode.rs, history.rs, tabs.rs, sort.rs, scroll.rs,
-                   git_view.rs (the `gi` status-bar view),
+                   git_view.rs (the `gi` status-bar view), anchor.rs (`:anchor`, the base of `yr`),
                    marks.rs (the mark set, shared by every tab)
   ui/              mod.rs (render entry), nav_panel, preview_panel, tab_panel, terminal_panel,
                    status_bar, theme

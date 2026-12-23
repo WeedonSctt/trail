@@ -332,7 +332,8 @@ file shows `(empty file)`.
 |---|---|
 | `o` | Open selection with the OS default application |
 | `ya` | Copy absolute path to clipboard |
-| `yr` | Copy path relative to the launch directory to clipboard |
+| `yr` | Copy path relative to the anchor (the launch directory, unless `ga` moved it) to clipboard |
+| `ga` | Make the current directory the anchor for `yr`; `:anchor reset` undoes it. Per tab by default |
 | `yn` | Copy filename to clipboard |
 | `yc` | Copy content to clipboard — file text, or directory listing. With no system clipboard, yanks go to the terminal's clipboard (OSC 52) and Trail's own; `Ctrl-v` pastes Trail's copy on the `:` line, in search, and in the terminal panel |
 | `dd` | Delete selection to the recycle bin — confirm with `y`/`Enter`, cancel with `n`/`Esc`. The prompt counts the items that go, and the delete runs in the background with progress in the status bar. `[general] delete_mode = "permanent"` unlinks instead |
@@ -398,6 +399,7 @@ Press `:` for operations that take arguments.
 | `:config write` | Save this session's `:set` changes into `trail.toml`, comments intact |
 | `:bookmark [name]` / `:bm` | Bookmark the current directory (defaults to its base name) |
 | `:jump <name>` / `:j` | Jump to a saved bookmark |
+| `:anchor` / `:anchor reset` | Make the current directory the base for `yr`, or go back to the launch directory |
 | `:plugin <name> [arg]` | Invoke an action registered by a Lua plugin |
 | `:term` / `:term new [profile]` | Show or hide the terminal panel / start another shell in it |
 | `:term close` / `:term <n>` / `:term max` | End the current shell / switch to shell *n* / fill the screen |
