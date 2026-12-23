@@ -29,6 +29,8 @@ the commits said rather than what the users saw.
 
 ## [Unreleased]
 
+## [1.19.1] - 2026-12-23
+
 ### Fixed
 
 - **`gi` no longer says `not a git repository` on a folder that is one.** When the current
@@ -513,7 +515,8 @@ every machine has a system clipboard. v1.18.1 is the same release with that test
   itself, and gives up its room to the directory name on a panel too narrow for
   both.
 
-[Unreleased]: https://github.com/WeedonSctt/trail/compare/v1.19.0...HEAD
+[Unreleased]: https://github.com/WeedonSctt/trail/compare/v1.19.1...HEAD
+[1.19.1]: https://github.com/WeedonSctt/trail/compare/v1.19.0...v1.19.1
 [1.19.0]: https://github.com/WeedonSctt/trail/compare/v1.18.1...v1.19.0
 [1.18.1]: https://github.com/WeedonSctt/trail/compare/v1.17.0...v1.18.1
 [1.17.0]: https://github.com/WeedonSctt/trail/compare/v1.16.0...v1.17.0
