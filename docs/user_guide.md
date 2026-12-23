@@ -339,11 +339,13 @@ Movement therefore uses keys that are not text:
 
 - `↓` / `Ctrl-n`: Move selection down through search results
 - `↑` / `Ctrl-p`: Move selection up through search results
-- `Enter` or `→`: Open the match — enter it if it is a directory, or open a file in your editor — and return to Navigation Mode
+- `Enter`: Open the match — enter it if it is a directory, or open a file in your editor — and return to Navigation Mode
 - `Esc`: Exit Search Mode, leaving the cursor on the selected match — so `dd`, `o`, `:` and
   the rest act on what you found
-- `Backspace` / `Ctrl-h`: Delete the last character of the search query
-- `Ctrl-v`: Add the last thing you yanked in Trail to the query
+- `←` / `→`, `Home` / `End`: Move the cursor in the query, to fix a typo in the middle.
+  `→` at the end of the query opens the match, as `Enter` does
+- `Backspace` / `Ctrl-h`: Delete the character before the cursor; `Delete`, the one after it
+- `Ctrl-v`: Insert the last thing you yanked in Trail at the cursor
 
 ### Finding a file anywhere below
 

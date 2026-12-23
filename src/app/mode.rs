@@ -25,6 +25,9 @@ pub enum Mode {
         query: String,
         /// Indices into `AppState::entries`, ordered by match score.
         matches: Vec<usize>,
+        /// Byte offset of the insertion point in `query`, always on a
+        /// character boundary. Typing, pasting and `Backspace` act here.
+        cursor: usize,
     },
 
     /// Command-line mode. `buffer` is the text typed after `:` or `!`;

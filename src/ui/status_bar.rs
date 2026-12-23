@@ -176,15 +176,24 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &AppState) {
     // The two never compete: the query only exists in Search Mode, and the
     // plugin segment is standing information that can wait while the user
     // types one.
-    if let Mode::Search { query, .. } = &state.mode {
+    if let Mode::Search { query, cursor, .. } = &state.mode {
         // A deep search (`/@…`) also says how far it has got.
         let text = match state.deep.active() {
             Some(search) => format!("/{query}  {}", search.summary()),
             None => format!("/{query}"),
         };
-        let text = elide(&text, usize::from(sections[1].width));
+        let area = sections[1];
+        let text = elide(&text, usize::from(area.width));
         let center = Paragraph::new(Line::from(Span::styled(text, styles.search)));
-        frame.render_widget(center, sections[1]);
+        frame.render_widget(center, area);
+        // The insertion point, after the `/`; counted in characters, as the
+        // command line's is. On a bar too narrow for it, the last column.
+        if area.width > 0 {
+            let before = query.get(..*cursor).unwrap_or(query).chars().count();
+            let column = u16::try_from(before + 1).unwrap_or(u16::MAX);
+            let column = column.min(area.width - 1);
+            frame.set_cursor_position((area.x + column, area.y));
+        }
     } else if let Some(text) = activity(state, usize::from(sections[1].width)) {
         let elided = elide(&text, usize::from(sections[1].width));
         frame.render_widget(

@@ -823,6 +823,7 @@ impl AppState {
         if let Mode::Search {
             query: q,
             matches: m,
+            ..
         } = &mut self.mode
         {
             *q = query;
@@ -849,6 +850,7 @@ impl AppState {
         if let Mode::Search {
             query: q,
             matches: m,
+            ..
         } = &mut self.mode
         {
             *q = query;
