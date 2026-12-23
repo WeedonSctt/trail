@@ -10,7 +10,7 @@
 
 pkgbase = trail
 	pkgdesc = Terminal-first workspace for navigating, inspecting and acting on the filesystem
-	pkgver = 1.15.2
+	pkgver = 1.16.0
 	pkgrel = 1
 	url = https://github.com/WeedonSctt/trail
 	arch = x86_64
@@ -20,10 +20,10 @@ pkgbase = trail
 	conflicts = trail
 	install = trail.install
 
-	source_x86_64 = trail-v1.15.2-x86_64-unknown-linux-gnu.tar.gz::https://github.com/WeedonSctt/trail/releases/download/v1.15.2/trail-v1.15.2-x86_64-unknown-linux-gnu.tar.gz
+	source_x86_64 = trail-v1.16.0-x86_64-unknown-linux-gnu.tar.gz::https://github.com/WeedonSctt/trail/releases/download/v1.16.0/trail-v1.16.0-x86_64-unknown-linux-gnu.tar.gz
 	sha256sums_x86_64 = 48d2069f14dfeb589bed8f73277c3fed7ec9af8456d43aff9569829f2e7c9f2c
 
-	source_aarch64 = trail-v1.15.2-aarch64-unknown-linux-gnu.tar.gz::https://github.com/WeedonSctt/trail/releases/download/v1.15.2/trail-v1.15.2-aarch64-unknown-linux-gnu.tar.gz
+	source_aarch64 = trail-v1.16.0-aarch64-unknown-linux-gnu.tar.gz::https://github.com/WeedonSctt/trail/releases/download/v1.16.0/trail-v1.16.0-aarch64-unknown-linux-gnu.tar.gz
 	sha256sums_aarch64 = eb89da76c159be89607556490fd86d8f1117a60ddf529442cf8c76ec1f3328a5
 
 pkgname = trail
