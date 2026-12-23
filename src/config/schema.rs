@@ -840,6 +840,7 @@ const NAV_ACTIONS: &[&str] = &[
     "switch_tab_next",
     "switch_tab_prev",
     "toggle_tab_panel",
+    "git_view",
     "preview_scroll_down",
     "preview_scroll_up",
     "preview_page_down",

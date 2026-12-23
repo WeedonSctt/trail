@@ -1102,3 +1102,37 @@ async fn a_pending_prefix_is_shown_in_the_status_bar() {
     let out = render_to_string(&mut state, 100, 12).await;
     assert!(out.contains("g…"), "{out}");
 }
+
+/// `gi` swaps the status bar for the git view; `Esc` closes it and keeps marks.
+#[tokio::test]
+async fn the_git_view_replaces_the_status_bar_until_esc() {
+    use trail::actions::{apply, Action};
+    let dir = make_fixture_dir();
+    let mut state = AppState::new(dir.path().to_owned()).unwrap();
+
+    apply(Action::ToggleGitView, &mut state).unwrap();
+    let rendered = render_to_string(&mut state, 120, 24).await;
+    assert!(
+        rendered.contains("not a git repository"),
+        "outside a repository:\n{rendered}"
+    );
+
+    state.git = Some(trail::app::state::GitDirState {
+        branch: "main".to_owned(),
+        is_dirty: true,
+    });
+    let rendered = render_to_string(&mut state, 120, 24).await;
+    assert!(
+        rendered.contains("unchanged · main · changes"),
+        "inside one, before the lookup answers:\n{rendered}"
+    );
+    assert!(
+        !rendered.contains(" items"),
+        "the item count gives way:\n{rendered}"
+    );
+
+    apply(Action::ToggleMark, &mut state).unwrap();
+    apply(Action::ClearMarks, &mut state).unwrap();
+    assert!(!state.git_view.is_on(), "Esc closes the view");
+    assert_eq!(state.marks.len(), 1, "and leaves the marks alone");
+}

@@ -126,6 +126,14 @@ Pick files in one place and copy or move them to another — even another tab.
 - `pp`: Copy every marked item into the directory you are looking at. The marks stay, so
   you can paste the same set again somewhere else.
 - `pm`: Move every marked item here. Moved items leave the mark set.
+- `gi`: The git view. Everything in the status bar but the mode gives way to what git knows
+  about the selected entry: `modified · main · changes · a1b2c3d · 3d ago · Ada · fix the
+  border`, that is its state, the branch, whether the repository has changes, then the last
+  commit that changed it, how long ago, who, and the commit's first line. For a folder, the
+  last commit that changed anything inside it. It follows the selection as you move, until
+  `gi` again or `Esc` (which then leaves your marks alone). On a narrow bar the message is
+  shortened first, then the author, the age and the hash go. Outside a repository it says
+  `not a git repository`.
 - `v`: Visual mode, for marking a range. `v` anchors it on the selection; `j`/`k`, the
   arrows, `G` and `gg` extend it, and it is highlighted as you go (the status bar reads
   `VISUAL` and `4 selected`). Then:

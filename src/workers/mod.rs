@@ -17,6 +17,7 @@
 
 pub mod fswatch;
 pub mod git;
+pub mod git_log;
 pub mod highlight;
 pub mod image_decode;
 
@@ -180,6 +181,14 @@ pub enum WorkerMsg {
         report: crate::actions::deletion::DeleteReport,
     },
 
+    /// The git view's lookup of one entry's last commit finished.
+    GitEntry {
+        /// The entry looked up.
+        path: std::path::PathBuf,
+        /// What its history says.
+        history: crate::workers::git_log::EntryHistory,
+    },
+
     /// The items behind a delete confirmation have been counted.
     DeleteCount {
         /// Which confirmation asked; a late answer for an earlier one is dropped.
@@ -241,6 +250,9 @@ pub fn merge(msg: WorkerMsg, state: &mut AppState) {
             }
 
             state.git = git_state;
+            // Something in the directory or the repository changed: the last
+            // commits the git view looked up may be out of date.
+            state.git_view.forget();
 
             // Apply per-file statuses to the matching entries.
             for entry in state.entries.iter_mut() {
@@ -363,6 +375,12 @@ pub fn merge(msg: WorkerMsg, state: &mut AppState) {
 
         WorkerMsg::DeleteDone { report } => {
             crate::actions::deletion::finish(state, report);
+        }
+
+        WorkerMsg::GitEntry { path, history } => {
+            if state.git_view.answered(path, history) {
+                state.dirty = true;
+            }
         }
 
         WorkerMsg::DeleteCount { generation, items } => {

@@ -83,13 +83,14 @@ src/
   terminal/        the terminal panel: mod.rs (TerminalPanel), input (keys, :term),
                    session (one shell: pty + threads), keys, profile, busy
   app/             state.rs (AppState), mode.rs, history.rs, tabs.rs, sort.rs, scroll.rs,
+                   git_view.rs (the `gi` status-bar view),
                    marks.rs (the mark set, shared by every tab)
   ui/              mod.rs (render entry), nav_panel, preview_panel, tab_panel, terminal_panel,
                    status_bar, theme
   input/           keymap.rs, command_parser.rs
   preview/         provider.rs (PreviewProvider trait + PreviewContent), text, directory,
                    binary, image, graphics (terminal inline-image protocol state)
-  workers/         mod.rs (WorkerMsg + merge), git, fswatch, highlight, image_decode
+  workers/         mod.rs (WorkerMsg + merge), git, git_log, fswatch, highlight, image_decode
   actions/         mod.rs (dispatch), fs_ops, rename_name, deletion, shell_exec, run_report,
                    transfer, progress, clipboard, clipboard_route
   config/          schema.rs (serde structs), terminal.rs ([terminal] section),

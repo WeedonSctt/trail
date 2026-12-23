@@ -223,6 +223,8 @@ async fn run() -> Result<()> {
     state.transfers.attach(worker_tx.clone());
     // So do deletes, and the count the delete confirmation shows.
     state.deletions.attach(worker_tx.clone());
+    // The git view looks up last commits on the blocking pool.
+    state.git_view.attach(worker_tx.clone());
 
     // Set up the git cache (shared between the UI thread and worker tasks).
     let git_cache = workers::git::new_cache();
@@ -666,6 +668,8 @@ async fn run_event_loop(
 
         // Re-render only when something changed.
         if state.dirty {
+            // The git view looks up the selected entry, if it has not yet.
+            crate::app::git_view::GitView::ensure(state);
             ui::render(terminal, state)?;
             update_title(terminal, state, title);
             send_osc52(terminal, state);

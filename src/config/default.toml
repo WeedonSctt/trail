@@ -238,6 +238,10 @@ clear_marks = "esc"
 # skipped and reported, never overwritten.
 paste_copy = "pp"
 paste_move = "pm"
+# Swap the status bar for what git knows about the selected entry: its state,
+# the branch, the last commit that changed it, how long ago, who, and why.  It
+# follows the selection until gi again or Esc.
+git_view = "gi"
 # Visual mode: v anchors a range at the selection, and moving extends it.
 # Space or v adds the range to the marks, h/l add it and then navigate, dd
 # deletes it, Esc abandons it.
