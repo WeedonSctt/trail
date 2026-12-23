@@ -4028,7 +4028,7 @@ dependencies = [
 
 [[package]]
 name = "trail-fm"
-version = "1.19.1"
+version = "1.19.2"
 dependencies = [
  "anyhow",
  "arboard",
