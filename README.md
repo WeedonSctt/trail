@@ -397,6 +397,8 @@ Press `:` for operations that take arguments.
 | `:config write` | Save this session's `:set` changes into `trail.toml`, comments intact |
 | `:bookmark [name]` / `:bm` | Bookmark the current directory (defaults to its base name) |
 | `:jump <name>` / `:j` | Jump to a saved bookmark |
+| `:cd <path>` | Go to a typed or pasted path (a file's path selects the file); `:cd -` goes back, `:cd` alone to the anchor; `U` returns |
+| `:messages` | List the session's last 20 status-bar messages |
 | `:anchor` / `:anchor reset` | Make the current directory the base for `yr`, or go back to the launch directory |
 | `:plugin <name> [arg]` | Invoke an action registered by a Lua plugin |
 | `:term` / `:term new [profile]` | Show or hide the terminal panel / start another shell in it |

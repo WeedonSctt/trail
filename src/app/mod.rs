@@ -7,6 +7,7 @@ pub mod anchor;
 pub mod git_view;
 pub mod history;
 pub mod marks;
+pub mod messages;
 pub mod mode;
 pub mod scroll;
 pub mod sort;

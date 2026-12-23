@@ -6,6 +6,7 @@
 //! is set. The function is generic over the backend ([`EraseCells`]) so that
 //! tests can pass a `TestBackend` without a real terminal.
 
+mod messages_panel;
 pub mod nav_panel;
 mod preview_panel;
 mod status_bar;
@@ -248,6 +249,9 @@ pub fn render<B: EraseCells>(terminal: &mut Terminal<B>, state: &mut AppState) -
         // Drawn last: it borrows `state` mutably, so the read-only panels above
         // must have finished with it.
         preview_panel::draw(frame, panes.preview, state);
+        if state.messages_open {
+            messages_panel::draw(frame, panes.nav, state);
+        }
     })?;
     state.screen.last_frame = Some(remembered(completed.buffer));
     Ok(())

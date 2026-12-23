@@ -388,6 +388,15 @@ Command mode allows you to execute powerful filesystem operations and shell comm
   on its own flips whichever order is already in use
 - `:bookmark <name>` (or `:bm`): Bookmark the current directory (defaults to directory base name if no name provided)
 - `:jump <name>` (or `:j`): Jump to a previously saved bookmark
+- `:cd <path>`: Go to a typed or pasted path: absolute, relative to the current directory,
+  `~`, `..`, or `@name` for a bookmark. A file's path goes to its folder and selects the
+  file, so a copied file path works as is. Quotes around it (Windows' "Copy as path") and
+  spaces are dropped, and `/` and `\` both work on Windows. `:cd -` goes back to the
+  previous folder, and `:cd` alone to the anchor (the folder Trail started in, unless
+  `:anchor` moved it). It counts as a jump, so `U` returns to where you typed it. `Tab`
+  completes the path.
+- `:messages` (or `:mes`): List the session's last 20 messages with their time, errors
+  marked `!`, over the file list. Any key closes it.
 - `:anchor`: Make the current directory the base `yr` copies paths relative to (the same as
   `ga`). `:anchor reset` returns to the directory Trail was launched from.
 - `:unmark`: Clear every mark (the same as `Esc` in Navigation Mode)

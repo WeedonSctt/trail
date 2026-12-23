@@ -41,6 +41,17 @@ the commits said rather than what the users saw.
   folder Trail started in; the anchor makes it the current folder instead, until
   `:anchor reset`. Each tab has its own, or one for all with `[navigation] anchor_scope =
   "shared"`, and the status bar shows `anchor: <folder>` while one is set.
+- **`:cd <path>` goes to a typed or pasted path.** A file's path goes to its folder and
+  selects the file; quotes from Windows' "Copy as path" are dropped; `~`, `..` and `@name`
+  work; `:cd -` goes back and `:cd` alone goes to the anchor. It counts as a jump, so `U`
+  returns.
+- **`:messages` lists the session's last 20 messages** with their time.
+
+### Changed
+
+- **Messages last longer.** An error now stays in the status bar until `Esc` (which then
+  does nothing else) or the next message; other messages stay at least 3 seconds before a
+  key clears them, so moving right after a yank no longer wipes `yanked: …` unread.
 
 ## [1.18.1] - 2026-12-23
 

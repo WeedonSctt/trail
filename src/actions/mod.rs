@@ -3,6 +3,7 @@
 //! Every user-initiated mutation flows through an `Action` value, keeping
 //! the state machine testable independently of input handling.
 
+pub mod cd;
 pub mod clipboard;
 pub mod clipboard_route;
 pub mod deletion;
@@ -1415,6 +1416,17 @@ fn execute_parsed_command(cmd: ParsedCommand, state: &mut AppState) -> Result<()
                 Err(e) => {
                     state.set_error(format!("bookmark: {e}"));
                 }
+            }
+        }
+
+        ParsedCommand::Cd(arg) => cd::run(state, &arg)?,
+
+        ParsedCommand::Messages => {
+            if state.messages.is_empty() {
+                state.notify("no messages yet this session");
+            } else {
+                state.messages_open = true;
+                state.dirty = true;
             }
         }
 

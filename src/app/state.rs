@@ -449,6 +449,9 @@ pub struct AppState {
     /// The anchor every tab shares under `[navigation] anchor_scope =
     /// "shared"`; `None` for the launch folder. See [`crate::app::anchor`].
     pub shared_anchor: Option<PathBuf>,
+    /// The folder this one was entered from, for `:cd -`. Set on every move
+    /// within a tab; `None` until the first.
+    pub previous_dir: Option<PathBuf>,
     /// Directory-first sorted listing of the current directory.
     /// Hidden entries are included but may be filtered from display.
     pub entries: Vec<Entry>,
@@ -516,6 +519,12 @@ pub struct AppState {
     /// what makes it a flash rather than something that lingers over
     /// directories it has nothing to do with.
     pub notice: Option<Notice>,
+    /// When `notice` was posted, for how long it survives keys.
+    pub notice_posted: std::time::Instant,
+    /// The session's last messages, for `:messages`.
+    pub messages: crate::app::messages::MessageLog,
+    /// Whether the `:messages` list is showing; any key closes it.
+    pub messages_open: bool,
     /// The most-recently yanked string (set by clipboard operations).
     ///
     /// The full text, not the summary the status bar flashes — observable in
@@ -637,6 +646,7 @@ impl AppState {
             cwd: cwd.clone(),
             launch_dir,
             shared_anchor: None,
+            previous_dir: None,
             entries: Vec::new(),
             selected: 0,
             nav_scroll: None,
@@ -654,6 +664,9 @@ impl AppState {
             selection_memory: std::collections::HashMap::new(),
             pending_delete: false,
             notice: None,
+            notice_posted: std::time::Instant::now(),
+            messages: crate::app::messages::MessageLog::default(),
+            messages_open: false,
             last_yank: None,
             pending_osc52: None,
             system_clipboard: None,
@@ -946,6 +959,7 @@ impl AppState {
         // Remember where we were in the old directory.
         self.remember_selection();
         self.history.push(self.cwd.clone());
+        self.previous_dir = Some(self.cwd.clone());
         self.cwd = path.clone();
 
         let res = self.load_dir(&self.cwd.clone());
@@ -969,6 +983,7 @@ impl AppState {
         if let Some(parent) = self.cwd.parent().map(|p| p.to_owned()) {
             self.remember_selection();
             self.history.push(self.cwd.clone());
+            self.previous_dir = Some(self.cwd.clone());
             self.cwd = parent;
             self.load_dir(&self.cwd.clone())?;
         }
@@ -983,6 +998,7 @@ impl AppState {
     pub fn history_back(&mut self) -> Result<(), StateError> {
         if let Some(prev) = self.history.back(self.cwd.clone()) {
             self.remember_selection();
+            self.previous_dir = Some(self.cwd.clone());
             self.cwd = prev;
             self.load_dir(&self.cwd.clone())?;
         }
@@ -997,6 +1013,7 @@ impl AppState {
     pub fn history_forward(&mut self) -> Result<(), StateError> {
         if let Some(next) = self.history.forward(self.cwd.clone()) {
             self.remember_selection();
+            self.previous_dir = Some(self.cwd.clone());
             self.cwd = next;
             self.load_dir(&self.cwd.clone())?;
         }
@@ -1215,6 +1232,8 @@ impl AppState {
     pub fn notify(&mut self, text: impl Into<String>) {
         let text = text.into();
         tracing::info!(%text, "notice");
+        self.messages.push(NoticeLevel::Info, &text);
+        self.notice_posted = std::time::Instant::now();
         self.notice = Some(Notice {
             text,
             level: NoticeLevel::Info,
@@ -1231,11 +1250,37 @@ impl AppState {
     pub fn set_error(&mut self, text: impl Into<String>) {
         let text = text.into();
         tracing::warn!(%text, "error notice");
+        self.messages.push(NoticeLevel::Error, &text);
+        self.notice_posted = std::time::Instant::now();
         self.notice = Some(Notice {
             text,
             level: NoticeLevel::Error,
         });
         self.dirty = true;
+    }
+
+    /// What a key press does to the notice showing: an error stays until
+    /// `Esc`, an ordinary message until it has been up for
+    /// [`crate::app::messages::MIN_SHOWN`]. Returns whether the key was spent
+    /// dismissing it (`Esc` on an error), so its usual job is skipped.
+    pub fn dismiss_notice_for_key(&mut self, is_esc: bool) -> bool {
+        use crate::app::messages::{on_key, OnKey};
+        match on_key(
+            self.notice.as_ref(),
+            self.notice_posted,
+            std::time::Instant::now(),
+            is_esc,
+        ) {
+            OnKey::Keep => false,
+            OnKey::Clear => {
+                self.clear_notice();
+                false
+            }
+            OnKey::ClearAndConsume => {
+                self.clear_notice();
+                true
+            }
+        }
     }
 
     /// Dismisses the current notice, if there is one.
