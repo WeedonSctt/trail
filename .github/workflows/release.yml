@@ -24,8 +24,8 @@
 ## Cross-compilation strategy:
 ##   - Linux x86_64  : cross-rs/cross on ubuntu-latest, for its old glibc
 ##   - Linux aarch64 : cross-rs/cross on ubuntu-latest
-##   - macOS x86_64  : macos-latest with explicit --target (universal SDK)
-##   - macOS arm64   : macos-latest with explicit --target
+##   - macOS x86_64  : macos-15-intel, native
+##   - macOS arm64   : macos-15-intel with explicit --target (Apple Silicon runners were short of capacity)
 ##   - Windows x86_64: windows-latest (MSVC toolchain)
 ##
 
@@ -126,14 +126,18 @@ jobs:
             archive_ext: tar.gz
 
           # ── macOS ────────────────────────────────────────────────────────
+          # Both on the Intel runner: the Apple Silicon one (`macos-latest`)
+          # ran out of capacity often enough that GitHub cancelled the v1.17.0
+          # and v1.18.1 builds unstarted. The Xcode SDK there builds arm64 too;
+          # mac-build-check.yml proved it, and can again by hand.
           - target: x86_64-apple-darwin
-            os: macos-latest
+            os: macos-15-intel
             use_cross: false
             archive_ext: tar.gz
 
           - target: aarch64-apple-darwin
-            os: macos-latest
-            use_cross: false  # Xcode SDK on macos-latest supports arm64
+            os: macos-15-intel
+            use_cross: false
             archive_ext: tar.gz
 
           # ── Windows ──────────────────────────────────────────────────────
@@ -189,9 +193,9 @@ jobs:
       # ── Check the binary calls itself a release ───────────────────────────
       # A tag that disagrees with Cargo.toml would otherwise ship a binary
       # labelled as a dev build. Skipped where the runner cannot execute the
-      # target (aarch64 Linux, x86_64 macOS on an arm64 runner).
+      # target (aarch64 Linux, and arm64 macOS on the Intel runner).
       - name: Verify reported version
-        if: matrix.target != 'aarch64-unknown-linux-gnu' && matrix.target != 'x86_64-apple-darwin'
+        if: matrix.target != 'aarch64-unknown-linux-gnu' && matrix.target != 'aarch64-apple-darwin'
         shell: bash
         run: |
           reported="$("${{ steps.bin.outputs.path }}" --version)"

@@ -1,0 +1,44 @@
+# Builds both macOS release binaries on GitHub's Intel Mac runner, by hand
+# only, and publishes nothing.
+#
+# GitHub's Apple Silicon runners (`macos-latest`) have been short of capacity:
+# the v1.17.0 and v1.18.1 release builds sat queued until GitHub cancelled them
+# ("not acquired by Runner of type hosted"). The Intel runner can build both
+# targets, x86_64 natively and arm64 with the Xcode SDK. This checks that
+# before release.yml relies on it, and again whenever the runner image changes.
+#
+# Run it from the Actions tab, or `gh workflow run mac-build-check.yml`.
+name: Mac build check
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build — ${{ matrix.target }}
+    runs-on: macos-15-intel
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [x86_64-apple-darwin, aarch64-apple-darwin]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - run: cargo build --release --locked --target ${{ matrix.target }}
+
+      # The x86_64 binary runs here; the arm64 one cannot, so it is only
+      # checked to be an arm64 executable.
+      - name: Check the binary
+        shell: bash
+        run: |
+          bin="target/${{ matrix.target }}/release/trail"
+          file "$bin"
+          if [[ "${{ matrix.target }}" == x86_64-* ]]; then
+            "$bin" --version
+          else
+            file "$bin" | grep -q arm64
+          fi
