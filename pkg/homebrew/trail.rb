@@ -25,7 +25,7 @@
 class Trail < Formula
   desc "Terminal-first workspace for navigating, inspecting and acting on the filesystem"
   homepage "https://github.com/WeedonSctt/trail"
-  version "1.19.3"
+  version "1.19.4"
   license "MIT"  # Update to match the actual LICENSE file when added.
 
   # ── Platform-specific source archives ─────────────────────────────────────
