@@ -39,6 +39,37 @@ pub fn image_area(pane: Rect) -> Rect {
     }
 }
 
+/// Start of an iTerm2 inline image, as ratatui-image writes it into a cell.
+const ITERM2_IMAGE: &str = "\x1b]1337;";
+/// Show the cursor (`DECTCEM` set), written before an iTerm2 image.
+const SHOW_CURSOR: &str = "\x1b[?25h";
+/// Hide it again, written after the image. ratatui also hides or shows it after
+/// every frame, so a cursor wanted elsewhere (the search box's) is restored.
+const HIDE_CURSOR: &str = "\x1b[?25l";
+
+/// Wraps every iTerm2 image in `area` of `buf` in "show cursor" / "hide cursor".
+///
+/// Needed on Windows only: the console layer between Trail and the terminal
+/// (ConPTY) tells the terminal where the cursor is only while the cursor is
+/// visible, but passes the image sequence straight through, so with Trail's
+/// hidden cursor an image landed wherever the last character of the frame was
+/// painted, bottom right. With the cursor visible it lands on its own cell
+/// (`docs/upcoming_features.md` §2.34, issue 35). Wrapping twice is a no-op.
+pub fn show_cursor_for_iterm2_images(area: Rect, buf: &mut ratatui::buffer::Buffer) {
+    let area = area.intersection(buf.area);
+    for y in area.top()..area.bottom() {
+        for x in area.left()..area.right() {
+            let Some(cell) = buf.cell_mut((x, y)) else {
+                continue;
+            };
+            if cell.symbol().starts_with(ITERM2_IMAGE) {
+                let wrapped = format!("{SHOW_CURSOR}{}{HIDE_CURSOR}", cell.symbol());
+                cell.set_symbol(&wrapped);
+            }
+        }
+    }
+}
+
 /// Draws the preview panel into `area`.
 ///
 /// Renders the content from `state.preview.content`:
@@ -272,6 +303,9 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState) {
                 image_area,
                 &mut preview.protocol,
             );
+            if cfg!(windows) {
+                show_cursor_for_iterm2_images(image_area, frame.buffer_mut());
+            }
 
             if let Some(caption_area) = caption_area {
                 frame.render_widget(
@@ -405,4 +439,25 @@ fn scroll_footer(slot: &PreviewSlot) -> Option<String> {
     let last = (slot.scroll + slot.lines_visible_from(slot.scroll)).min(total);
     let more = if slot.truncated { "+" } else { "" };
     Some(format!(" {first}–{last}/{total}{more} "))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ratatui::buffer::Buffer;
+
+    #[test]
+    fn an_iterm2_image_is_drawn_with_the_cursor_shown_and_nothing_else_is() {
+        let area = Rect::new(0, 0, 4, 2);
+        let mut buf = Buffer::empty(area);
+        let image = "\x1b]1337;File=inline=1:AAAA\x07";
+        buf[(1, 0)].set_symbol(image);
+        buf[(2, 1)].set_symbol("x");
+
+        show_cursor_for_iterm2_images(area, &mut buf);
+        show_cursor_for_iterm2_images(area, &mut buf);
+
+        assert_eq!(buf[(1, 0)].symbol(), format!("\x1b[?25h{image}\x1b[?25l"));
+        assert_eq!(buf[(2, 1)].symbol(), "x");
+    }
 }

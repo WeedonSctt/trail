@@ -110,7 +110,7 @@ test itself).
 | 32 | A crash when the layout and the frame disagree on the terminal size | `index outside of buffer` on return from a `!` command | **shipped in v1.15.2** — confirmed in WezTerm; §2.28.3 |
 | 33 | `:rename` leaves the cursor on the old row | the cursor may point at another file afterwards | **shipped in v1.15.2** — confirmed in WezTerm; §2.28.4 |
 | 34 | A `!` command can blank the terminal tab title in WezTerm | the title does not come back | **resolved** — no longer seen once WezTerm's old console files were renamed (2026-12-23); §2.28.5 |
-| 35 | A tiny image is drawn outside the preview panel | a few-pixel image lands in the bottom-right corner | **planned** — the image lands where the last character was painted; a test for the maintainer is in §2.34; one attempt tried and taken out (2026-12-23); §2.28.6 |
+| 35 | A tiny image is drawn outside the preview panel | a few-pixel image lands in the bottom-right corner | **shipped in v1.19.5** — ConPTY places the image right only while the cursor is visible, so it is shown for the image; confirmed by the maintainer; §2.28.6, §2.34 |
 | 36 | Preview lines shift sideways after a combining accent | text after `моло́ко́` is drawn in the wrong columns, into the left panel | **shipped in v1.19.0** — accents composed or dropped; not hand-tested; §2.28.7 |
 | 37 | `:rename` keeps the extension unless a new one is given, with `\.` for a plain dot | renaming means retyping the extension | **shipped in v1.16.0** — confirmed by the maintainer; §2.29 |
 | 38 | Deleting runs in the background, with progress and a clearer prompt | Trail freezes during a large delete, with no sign it is working | **shipped in v1.17.0** — confirmed by the maintainer; §2.30 |
@@ -1815,6 +1815,13 @@ ConPTY last painted text. Test without a build: a PowerShell script given to the
 draws an image four ways: cursor hidden or shown, sent at once or 300 ms later. If only
 "shown" or "later" puts the image in place, the fix is to show the cursor on the image's cell
 for one frame and send the image on the next one.
+
+**Result, 2026-12-23** (`screenshots/image_spot_test.png`): both "shown" tries landed in
+place, at once or later; both "hidden" tries went to the corner. The waiting does not matter,
+the visible cursor does. **Fix, shipped in v1.19.5, confirmed by the maintainer:** on Windows, `preview_panel::show_cursor_for_iterm2_images` wraps each iTerm2 image's
+escape sequence in "show cursor" and "hide cursor". ratatui moves to the image's cell just
+before it, and hides or shows the cursor again after every frame, so the search box's cursor
+is unaffected.
 
 ### 2.35 A starting point for relative paths
 

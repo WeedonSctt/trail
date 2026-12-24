@@ -29,6 +29,15 @@ the commits said rather than what the users saw.
 
 ## [Unreleased]
 
+## [1.19.5] - 2026-12-23
+
+### Fixed
+
+- **Images land in the preview again in WezTerm on Windows,** instead of in the window's
+  bottom-right corner. Windows' console layer only tells the terminal where the cursor is
+  while the cursor is visible, and Trail keeps it hidden, so an image was drawn where the
+  last character had been. Trail now shows the cursor for the instant an image is sent.
+
 ## [1.19.4] - 2026-12-23
 
 ### Fixed
@@ -616,7 +625,8 @@ every machine has a system clipboard. v1.18.1 is the same release with that test
   itself, and gives up its room to the directory name on a panel too narrow for
   both.
 
-[Unreleased]: https://github.com/WeedonSctt/trail/compare/v1.19.4...HEAD
+[Unreleased]: https://github.com/WeedonSctt/trail/compare/v1.19.5...HEAD
+[1.19.5]: https://github.com/WeedonSctt/trail/compare/v1.19.4...v1.19.5
 [1.19.4]: https://github.com/WeedonSctt/trail/compare/v1.19.3...v1.19.4
 [1.19.3]: https://github.com/WeedonSctt/trail/compare/v1.19.2...v1.19.3
 [1.19.2]: https://github.com/WeedonSctt/trail/compare/v1.19.1...v1.19.2
