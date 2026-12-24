@@ -29,6 +29,13 @@ the commits said rather than what the users saw.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Images land in the preview again in WezTerm on Windows,** instead of in the window's
+  bottom-right corner. Windows' console layer only tells the terminal where the cursor is
+  while the cursor is visible, and Trail keeps it hidden, so an image was drawn where the
+  last character had been. Trail now shows the cursor for the instant an image is sent.
+
 ## [1.19.4] - 2026-12-23
 
 ### Fixed
