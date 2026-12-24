@@ -110,7 +110,7 @@ test itself).
 | 32 | A crash when the layout and the frame disagree on the terminal size | `index outside of buffer` on return from a `!` command | **shipped in v1.15.2** — confirmed in WezTerm; §2.28.3 |
 | 33 | `:rename` leaves the cursor on the old row | the cursor may point at another file afterwards | **shipped in v1.15.2** — confirmed in WezTerm; §2.28.4 |
 | 34 | A `!` command can blank the terminal tab title in WezTerm | the title does not come back | **resolved** — no longer seen once WezTerm's old console files were renamed (2026-12-23); §2.28.5 |
-| 35 | A tiny image is drawn outside the preview panel | a few-pixel image lands in the bottom-right corner | **planned** — cause not found yet; one attempt tried and taken out (2026-12-23); §2.28.6 |
+| 35 | A tiny image is drawn outside the preview panel | a few-pixel image lands in the bottom-right corner | **planned** — the image lands where the last character was painted; a test for the maintainer is in §2.34; one attempt tried and taken out (2026-12-23); §2.28.6 |
 | 36 | Preview lines shift sideways after a combining accent | text after `моло́ко́` is drawn in the wrong columns, into the left panel | **shipped in v1.19.0** — accents composed or dropped; not hand-tested; §2.28.7 |
 | 37 | `:rename` keeps the extension unless a new one is given, with `\.` for a plain dot | renaming means retyping the extension | **shipped in v1.16.0** — confirmed by the maintainer; §2.29 |
 | 38 | Deleting runs in the background, with progress and a clearer prompt | Trail freezes during a large delete, with no sign it is working | **shipped in v1.17.0** — confirmed by the maintainer; §2.30 |
@@ -129,7 +129,7 @@ test itself).
 | 51 | `Tab` after `:cd` matches case | `:cd doc` + `Tab` misses `Documents` on Windows, where paths ignore case | **shipped in v1.19.2** — case ignored on Windows, as `:mv` patterns already did |
 | 52 | The search box has no cursor | a typo in the middle of a search means erasing back to it | **shipped in v1.19.3** — `←`/`→`, `Home`/`End`, `Delete`; `→` at the end still confirms |
 | 53 | Changes to the `:messages` list | flagged by the maintainer, low priority | **planned** — details to come from the maintainer |
-| 54 | Programs stop taking `Enter` in a terminal tab where Trail has run | `nvim` and `python` (from `!`, from `o`, and later even from the shell in that tab) ignore `Enter`; tabs where Trail never ran are fine | **investigating** — suspected: win32-input-mode left on; a test for the maintainer is in §2.40 |
+| 54 | Programs stop taking `Enter` in a terminal tab where Trail has run | `nvim` and `python` (from `!`, from `o`, and later even from the shell in that tab) ignore `Enter`; tabs where Trail never ran are fine | **shipped in v1.19.4** — win32-input-mode left on; now switched off on hand-over and exit; confirmed by the maintainer; §2.40 |
 
 ---
 
@@ -1799,8 +1799,22 @@ with the cursor moved onto the image's cell. In the maintainer's WezTerm every i
 landed in the same spot, whatever its size: a very small image (`test_b.png`) showed
 whole there, but a large one showed only its top-left corner. So moving the cursor first did
 not move where the image lands, and the separate write made large images worse; it was
-reverted before v1.19.0. Screenshots are with the maintainer. Next: find out where that spot
-is, and whether ConPTY passes the cursor move through at all.
+reverted before v1.19.0. Next: find out where that spot is, and whether ConPTY passes the
+cursor move through at all.
+
+**The spot, from the screenshots (2026-12-23).** `screenshots/tiny_image_corner.png` and
+`large_image_corner.png` (taken with that attempt's build) show the image starting in the
+window's very last cell, bottom right, where the last character of each frame is painted. A
+large image is cut off by the window's edge, so only its top-left corner shows. So the
+cursor move written just before the image never reached WezTerm.
+
+Theory: ConPTY applies a cursor move to its own copy of the screen and tells the terminal
+only when it next paints, and when the cursor is hidden, as it is in Trail, it may not send a
+bare move at all. The image sequence, which it passes straight through, then lands wherever
+ConPTY last painted text. Test without a build: a PowerShell script given to the maintainer
+draws an image four ways: cursor hidden or shown, sent at once or 300 ms later. If only
+"shown" or "later" puts the image in place, the fix is to show the cursor on the image's cell
+for one frame and send the image on the next one.
 
 ### 2.35 A starting point for relative paths
 
@@ -1975,10 +1989,14 @@ layer does ask for the mode, also lost `Enter`.
 again, this is the cause. Then try `Write-Host -NoNewline "`e[?9001h"` in a fresh tab and
 `python` again: if that breaks `Enter`, it is confirmed both ways.
 
-**Likely fix, once confirmed:** turn the mode off when handing the terminal to a program
-(`!`, `o`, the editor) and on Trail's exit, and turn it back on only when Trail takes the
-terminal back, so Trail's own `Ctrl+.` keeps working. Kept out of the patch releases until
-the test says so.
+**Confirmed 2026-12-23:** in an affected tab, `CSI ? 9001 l` brought `Enter` back, in
+`nvim` and in Windows Terminal too.
+
+**Fix, shipped in v1.19.4 after the maintainer's test passed:**
+`shell_exec::release_key_reporting` writes `CSI ? 9001 l` before `run_external` hands the
+terminal to a program (`!`, `o`, the editor), at Trail's exit and in the panic hook. The mode
+goes back on only when Trail takes the terminal back (`reclaim_key_reporting`, unchanged), so
+Trail's own `Ctrl+.` keeps working.
 
 ---
 

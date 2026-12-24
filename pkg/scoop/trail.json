@@ -1,16 +1,16 @@
 {
   "$schema": "https://raw.githubusercontent.com/ScoopInstaller/Scoop/master/schema.json",
-  "version": "1.19.3",
+  "version": "1.19.4",
   "description": "Terminal-first workspace for navigating, inspecting and acting on the filesystem",
   "homepage": "https://github.com/WeedonSctt/trail",
   "license": "MIT",
   "architecture": {
     "64bit": {
-      "url": "https://github.com/WeedonSctt/trail/releases/download/v1.19.3/trail-v1.19.3-x86_64-pc-windows-msvc.zip",
-      "hash": "2eca494276af98a2dfa4ca6d578fc7b1f5cd2bb0c3b445e52cbf0bb8d6cb4284"
+      "url": "https://github.com/WeedonSctt/trail/releases/download/v1.19.4/trail-v1.19.4-x86_64-pc-windows-msvc.zip",
+      "hash": "2bb7f0edc431e20a36520cf517e05d878f10fca1a957e6a26ba32d76d578d586"
     }
   },
-  "extract_dir": "trail-v1.19.3-x86_64-pc-windows-msvc",
+  "extract_dir": "trail-v1.19.4-x86_64-pc-windows-msvc",
   "bin": "trail.exe",
   "shortcuts": [],
   "notes": [

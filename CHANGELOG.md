@@ -29,6 +29,16 @@ the commits said rather than what the users saw.
 
 ## [Unreleased]
 
+## [1.19.4] - 2026-12-23
+
+### Fixed
+
+- **Programs take `Enter` again in a terminal tab where Trail has run, on Windows.** Trail
+  switches the terminal into a keyboard mode it needs for `Ctrl+.`, and left it on: `nvim`,
+  `python` and the shell itself, run from Trail or after it in the same tab, then received
+  keys they could not read. Trail now switches it off before running a program and when it
+  exits, and back on only while it has the screen itself.
+
 ## [1.19.3] - 2026-12-23
 
 ### Fixed
@@ -606,7 +616,8 @@ every machine has a system clipboard. v1.18.1 is the same release with that test
   itself, and gives up its room to the directory name on a panel too narrow for
   both.
 
-[Unreleased]: https://github.com/WeedonSctt/trail/compare/v1.19.3...HEAD
+[Unreleased]: https://github.com/WeedonSctt/trail/compare/v1.19.4...HEAD
+[1.19.4]: https://github.com/WeedonSctt/trail/compare/v1.19.3...v1.19.4
 [1.19.3]: https://github.com/WeedonSctt/trail/compare/v1.19.2...v1.19.3
 [1.19.2]: https://github.com/WeedonSctt/trail/compare/v1.19.1...v1.19.2
 [1.19.1]: https://github.com/WeedonSctt/trail/compare/v1.19.0...v1.19.1

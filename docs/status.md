@@ -12,16 +12,17 @@ probably newer; check the date first.
 
 | | |
 |---|---|
-| Current release | **v1.19.3**, released 2026-12-23 from `main` |
-| Published on | GitHub Releases (five platforms) and crates.io as `trail-fm` 1.19.3 |
+| Current release | **v1.19.4**, released 2026-12-23 from `main` |
+| Published on | GitHub Releases (five platforms) and crates.io as `trail-fm` 1.19.4 |
 | `main` | current, pushed, nothing uncommitted |
-| Unreleased changes | fixes from the maintainer's test of v1.19.0, each going out as its own patch release; see `CHANGELOG.md` |
+| Unreleased changes | none |
 | `TODO(phase-N)` markers | none left |
 
 ## 2. What recent releases shipped
 
 The full list is in [`CHANGELOG.md`](../CHANGELOG.md). The last few releases in brief:
 
+- **v1.19.4:** programs take `Enter` again in a Windows terminal tab where Trail has run.
 - **v1.19.3:** the search box has a cursor.
 - **v1.19.2:** `Tab` completes paths whatever their case on Windows.
 - **v1.19.1:** `gi` on a folder that is a repository, seen from outside one.
