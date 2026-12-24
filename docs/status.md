@@ -12,8 +12,8 @@ probably newer; check the date first.
 
 | | |
 |---|---|
-| Current release | **v1.19.4**, released 2026-12-23 from `main` |
-| Published on | GitHub Releases (five platforms) and crates.io as `trail-fm` 1.19.4 |
+| Current release | **v1.19.5**, released 2026-12-23 from `main` |
+| Published on | GitHub Releases (five platforms) and crates.io as `trail-fm` 1.19.5 |
 | `main` | current, pushed, nothing uncommitted |
 | Unreleased changes | none |
 | `TODO(phase-N)` markers | none left |
@@ -22,6 +22,7 @@ probably newer; check the date first.
 
 The full list is in [`CHANGELOG.md`](../CHANGELOG.md). The last few releases in brief:
 
+- **v1.19.5:** images land in the preview again in WezTerm on Windows.
 - **v1.19.4:** programs take `Enter` again in a Windows terminal tab where Trail has run.
 - **v1.19.3:** the search box has a cursor.
 - **v1.19.2:** `Tab` completes paths whatever their case on Windows.
