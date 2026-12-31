@@ -130,6 +130,9 @@ test itself).
 | 52 | The search box has no cursor | a typo in the middle of a search means erasing back to it | **shipped in v1.19.3** — `←`/`→`, `Home`/`End`, `Delete`; `→` at the end still confirms |
 | 53 | Changes to the `:messages` list | flagged by the maintainer, low priority | **planned** — details to come from the maintainer |
 | 54 | Programs stop taking `Enter` in a terminal tab where Trail has run | `nvim` and `python` (from `!`, from `o`, and later even from the shell in that tab) ignore `Enter`; tabs where Trail never ran are fine | **shipped in v1.19.4** — win32-input-mode left on; now switched off on hand-over and exit; confirmed by the maintainer; §2.40 |
+| 55 | Trail flashes on every `o` | the shell's screen shows for an instant while the system opens the file or folder | **planned** — cause found, not fixed yet: `o` is run like a `!` command; §2.41 |
+| 56 | A folder's date, in the details column and the `modified` sort, is not its newest file's | a folder can look old while a file inside it was just edited | **planned** — cause found: it is the folder's own date, which changes only when an entry directly inside it is added, removed or renamed; a decision is needed; §2.42 |
+| 57 | `gi` shows a different commit than VS Code | for a file changed on a merged branch, `gi` names the merge | **planned** — cause found: the walk follows only first parents; §2.43 |
 
 ---
 
@@ -1996,6 +1999,67 @@ again, this is the cause. Then try `Write-Host -NoNewline "`e[?9001h"` in a fres
 terminal to a program (`!`, `o`, the editor), at Trail's exit and in the panic hook. The mode
 goes back on only when Trail takes the terminal back (`reclaim_key_reporting`, unchanged), so
 Trail's own `Ctrl+.` keeps working.
+
+### 2.41 Trail flashes on every `o`
+
+Reported by the maintainer 2026-12-31. **Cause, found by reading the code, not fixed yet.**
+`Action::OpenWithOs` (`actions/mod.rs`) queues a `RunExternal`, the same path as `!`. So
+`shell_exec::run_external` leaves the alternate screen, which shows the shell's screen, and
+leaves raw mode. It then runs `cmd /C start "" <path>` (`open` on macOS, `xdg-open` on
+Linux), which returns at once because the handler opens its own window. Trail then re-enters
+the alternate screen, and `main.rs` calls `terminal.clear()` and redraws everything. Two
+flashes, each a few milliseconds: the shell's screen, then a blank one before the redraw.
+None of it is needed: the handler draws nothing in the terminal.
+
+**Fix, proposed.** Start the handler without handing over the terminal: stdin, stdout and
+stderr set to null, on Windows with `CREATE_NO_WINDOW` (`CommandExt::creation_flags`,
+which is safe code), and waited for on the blocking pool so a failure still reaches the
+status bar and the exit summary's open count. `xdg-open` can print errors, which then go to
+the log instead of the screen.
+
+### 2.42 A folder's date is not its newest file's
+
+Reported by the maintainer 2026-12-31: the details column (`m`) and the `modified` sort show
+a folder date that matches no file inside it, or not the newest.
+
+**Cause, confirmed on this machine.** Trail shows the folder's own modified time, as the
+filesystem records it (`Entry::metadata` from `DirEntry::metadata`, `app/state.rs`), and the
+sort reads the same value (`sort::modified_of`). Explorer and `ls -l` show the same date. On
+NTFS, measured 2026-12-31, it changes **only** when an entry directly inside the folder is
+created, deleted or renamed:
+
+| Done inside `sub` | `sub`'s date |
+|---|---|
+| edit `sub\file.txt` in place | unchanged |
+| create a file in `sub\deep` | unchanged |
+| create `sub\new.txt` | changed |
+
+So the date is the last time the folder's own list of names changed. A file created there
+can match it (the "date from an item inside" the maintainer saw), but editing a file, or
+anything one level deeper, never moves it. Editors that save through a temporary file and a
+rename do move it, so whether an edit counts depends on the editor.
+
+**Decision needed.** Either keep the filesystem's date, as Explorer does, and say so in the
+user guide, or show the newest date found inside. The second means reading every folder
+below each listed folder: a worker job, with a limit for very large trees, the date filled
+in when it arrives, and the `modified` sort re-ordered as dates come in.
+
+### 2.43 `gi` shows a different commit than VS Code
+
+Reported by the maintainer 2026-12-31.
+
+**Cause, confirmed.** `git_log::walk` follows only first parents
+(`ancestors().first_parent_only()`). A change made on a branch and merged reaches the
+trunk's first-parent line in the merge commit, so `gi` names the merge. `git log -- <path>`,
+and VS Code, which uses it, follow the parent the file came from and name the commit that
+really made the change. Measured on one of the maintainer's repositories (69 merges in 250
+commits): 53 of 60 sampled files get a different commit from `gi` than from `git log`.
+
+**Fix, proposed.** Walk the way `git log` simplifies history for a path. At each commit,
+if any parent holds the same object at the path, move to that parent: the commit did not
+change it. A commit that differs from every parent made the change. That is a single path
+through the history, no more work than today's walk. A merge that differs from all of its
+parents (a conflict resolved by hand) is named, as `git log` names it.
 
 ---
 
