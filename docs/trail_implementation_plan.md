@@ -421,6 +421,10 @@ Bugs in either invariant tend to show up as intermittent UI staleness that's har
 
 ## Decision Log & Open Items
 
+> **Since 2026-12-31, `docs/decisions.md` is the register of every decision**, with who made
+> it and why. The entries below are summarised there with a link back here; new decisions go
+> there, not here.
+
 ### Already resolved (carried forward from the source guide)
 
 | Question | Resolution |

@@ -200,7 +200,13 @@ has no lines to scroll, so the keys do nothing there.
 
 The details column shows each entry's size, modification time, or both, right-aligned
 beside the name. A directory shows `—` rather than a size, because what the filesystem
-reports for a directory is the size of its own record and not of what is in it. On a
+reports for a directory is the size of its own record and not of what is in it.
+
+A directory's modification time is the one the filesystem records for it, the same as
+Explorer and `ls -l` show, and the `modified` sort uses the same time. It changes when an
+entry directly inside the directory is created, deleted or renamed. It does not change
+when a file inside is edited, or when anything in a subdirectory changes, so a directory
+can show an older time than its newest file (`docs/decisions.md` explains why). On a
 narrow panel the column stands down entirely rather than crush the names — widen the
 terminal and it comes back. Set `[navigation] entry_details` in `trail.toml` for the
 setting to persist across sessions.
