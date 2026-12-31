@@ -131,8 +131,9 @@ test itself).
 | 53 | Changes to the `:messages` list | flagged by the maintainer, low priority | **planned** — details to come from the maintainer |
 | 54 | Programs stop taking `Enter` in a terminal tab where Trail has run | `nvim` and `python` (from `!`, from `o`, and later even from the shell in that tab) ignore `Enter`; tabs where Trail never ran are fine | **shipped in v1.19.4** — win32-input-mode left on; now switched off on hand-over and exit; confirmed by the maintainer; §2.40 |
 | 55 | Trail flashes on every `o` | the shell's screen shows for an instant while the system opens the file or folder | **planned** — cause found, not fixed yet: `o` is run like a `!` command; §2.41 |
-| 56 | A folder's date, in the details column and the `modified` sort, is not its newest file's | a folder can look old while a file inside it was just edited | **planned** — cause found: it is the folder's own date, which changes only when an entry directly inside it is added, removed or renamed; a decision is needed; §2.42 |
-| 57 | `gi` shows a different commit than VS Code | for a file changed on a merged branch, `gi` names the merge | **planned** — cause found: the walk follows only first parents; §2.43 |
+| 56 | A folder's date, in the details column and the `modified` sort, is not its newest file's | a folder can look old while a file inside it was just edited | **kept as designed** — it is the folder's own date, as Explorer and `ls` show it; decided by the maintainer 2026-12-31, explained in the user guide; `decisions.md` D-401; §2.42 |
+| 57 | `gi` shows a different commit than VS Code | for a file changed on a merged branch, `gi` names the merge | **planned** — the walk follows only first parents; decided 2026-12-31 that `gi` must name the commit git names (`decisions.md` D-101, D-502); §2.43 |
+| 58 | A spec for `gi` as a git integration | the principle that git is the source of truth for `gi` is not written into the product spec | **to discuss** — raised by the maintainer 2026-12-31, to develop with them; `decisions.md` D-101 |
 
 ---
 
@@ -1749,7 +1750,8 @@ the status bar's normal layout as it is. Decided while building:
 
 - The last commit is found by walking first parents from `HEAD` and comparing the object at
   the entry's path with the parent's, so a merge counts as the change it brought onto the
-  branch. The walk stops after 20 000 commits and says `no change in the last 20 000 commits`.
+  branch. *(A choice made while building and never put to the maintainer; overturned
+  2026-12-31, `decisions.md` D-501 and D-502, §2.43.)* The walk stops after 20 000 commits and says `no change in the last 20 000 commits`.
 - An entry no commit has (new, or ignored) shows `not committed yet`.
 - The cache of lookups is emptied whenever the git worker reports, which it does on every
   directory change and filesystem event, and when the view is turned on.
@@ -2047,8 +2049,10 @@ can match it (the "date from an item inside" the maintainer saw), but editing a 
 anything one level deeper, never moves it. Editors that save through a temporary file and a
 rename do move it, so whether an edit counts depends on the editor.
 
-**Decision needed.** Either keep the filesystem's date, as Explorer does, and say so in the
-user guide, or show the newest date found inside. The second means reading every folder
+**Decided 2026-12-31 by the maintainer: kept.** Trail agreeing with Explorer and `ls` is the
+expected behaviour; the user guide now explains the date, and `decisions.md` D-401 gives the
+reasons the operating system works this way. The option turned down was to show the newest
+date found inside. The second means reading every folder
 below each listed folder: a worker job, with a limit for very large trees, the date filled
 in when it arrives, and the `modified` sort re-ordered as dates come in.
 

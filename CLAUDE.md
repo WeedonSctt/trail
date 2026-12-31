@@ -23,6 +23,7 @@ The authoritative documents, in order of precedence for code-quality questions:
 | `docs/trail_architecture.md` | *How it is structured* (tech stack, threading model, module tables) |
 | `docs/trail_implementation_plan.md` | Phase breakdown and the Decision Log |
 | `docs/configuration_guide.md` | Every user-facing config key |
+| `docs/decisions.md` | *Why* each decision was made, and who made it — the register of every decision |
 | `docs/upcoming_features.md` | Assessed-but-unbuilt improvements, and why the deferred ones wait |
 | `docs/plugin_api_plan.md` | The shape the Lua plugin API is growing into, and the two decisions blocking it |
 | `docs/terminal_panel.md` | Product spec for the built-in terminal panel, and the decisions behind it |
@@ -204,6 +205,14 @@ release checklist gates on no markers remaining for phases ≤ current.
    invisible to CI until it is `git add`ed.
 3. Write the commit message in the repo's format (§7).
 4. Commit it. See §6 — git is yours to run, not the maintainer's.
+
+### After making or recording a decision
+Add an entry to `docs/decisions.md` in the same change: what was chosen, why, what it gives
+up, and **who decided**. A choice made while building, without the maintainer — a default,
+an algorithm, a behaviour in a case the spec does not cover — is a decision too: mark it
+*not reviewed* and name it in the report, so the maintainer can confirm or overturn it.
+`gi` naming merge commits (D-501) is what happens when such a choice is only written down
+in passing.
 
 ### After changing anything a user would notice
 Add the entry to `CHANGELOG.md` under `## [Unreleased]`, in the same change. Written at

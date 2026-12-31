@@ -4,7 +4,7 @@ A snapshot, not a living spec. It says where things stand on the date below and 
 waiting on whom. When it disagrees with the code or another document, the other one is
 probably newer; check the date first.
 
-**As of 2026-12-23.**
+**As of 2026-12-31.**
 
 ---
 
@@ -103,6 +103,9 @@ release. Each has its own folder beside the repository.
    | `release/v1.8.0` | GitHub | none |
    | `feat/preview-scroll` | GitHub | one commit, "the path was drawn twice". The same fix shipped on `main` in a different form (`upcoming_features.md` §1, row 8) |
    | `backup/pre-release-tags` | this machine only | the same "path drawn twice" commit; the other 14 are already on `main` |
+5. **Develop the idea of `gi` as a git integration** (`upcoming_features.md` item 58). You asked to be reminded: git is the source of truth for `gi` (`decisions.md` D-101), and the product spec does not say so yet.
+6. **Review the agent's decisions** marked *not reviewed* in `decisions.md`.
+7. **Go ahead for issues 55 and 57:** `o` without the flash, and `gi` naming the commit git names. Both are planned, not built.
 
 ## 5. Known problems
 
