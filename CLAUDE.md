@@ -93,7 +93,7 @@ src/
   preview/         provider.rs (PreviewProvider trait + PreviewContent), text, directory,
                    binary, image, graphics (terminal inline-image protocol state)
   workers/         mod.rs (WorkerMsg + merge), git, git_log, fswatch, highlight, image_decode
-  actions/         mod.rs (dispatch), fs_ops, rename_name, deletion, cd, shell_exec, run_report,
+  actions/         mod.rs (dispatch), fs_ops, rename_name, deletion, cd, shell_exec, os_open, run_report,
                    transfer, progress, clipboard, clipboard_route
   config/          schema.rs (serde structs), terminal.rs ([terminal] section),
                    mod.rs (overrides + merge), default.toml, last_used.rs,

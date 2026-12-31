@@ -29,6 +29,17 @@ the commits said rather than what the users saw.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`gi` names the commit git names.** For a file changed on a branch that was later
+  merged, `gi` showed the merge commit; it now shows the commit that made the change, the
+  one `git log -1 -- <file>` reports. Git is the reference for everything `gi` shows.
+- **`o` no longer flashes the screen.** Opening a file or folder with the system's program
+  used to hand the terminal over and take it back, as a `!` command does, so the shell's
+  screen showed for an instant. The program now starts in the background, and an error, if
+  any, still shows in the status bar. On Linux without a desktop session (over SSH, say),
+  `o` hands the terminal over as before, since `xdg-open` may run a program there.
+
 ## [1.19.5] - 2026-12-23
 
 ### Fixed

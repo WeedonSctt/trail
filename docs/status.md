@@ -15,7 +15,7 @@ probably newer; check the date first.
 | Current release | **v1.19.5**, released 2026-12-23 from `main` |
 | Published on | GitHub Releases (five platforms) and crates.io as `trail-fm` 1.19.5 |
 | `main` | current, pushed, nothing uncommitted |
-| Unreleased changes | none |
+| Unreleased changes | `gi` names the commit git names; `o` opens in the background. Both on branch `fix/open-and-gi`, released after the maintainer tests `o` |
 | `TODO(phase-N)` markers | none left |
 
 ## 2. What recent releases shipped
@@ -105,7 +105,8 @@ release. Each has its own folder beside the repository.
    | `backup/pre-release-tags` | this machine only | the same "path drawn twice" commit; the other 14 are already on `main` |
 5. **Develop the idea of `gi` as a git integration** (`upcoming_features.md` item 58). You asked to be reminded: git is the source of truth for `gi` (`decisions.md` D-101), and the product spec does not say so yet.
 6. **Review the agent's decisions** marked *not reviewed* in `decisions.md`.
-7. **Go ahead for issues 55 and 57:** `o` without the flash, and `gi` naming the commit git names. Both are planned, not built.
+7. **Discuss separating Trail's navigation from its other features** (`upcoming_features.md` item 59). Your note: not every feature is about navigation; some may have to leave Trail's core and become plugins, to keep navigation the primary principle.
+8. **Test `o` without the flash** (issue 55): built, waiting on your test before release, together with `gi` naming the commit git names (issue 57).
 
 ## 5. Known problems
 

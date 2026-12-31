@@ -130,10 +130,11 @@ test itself).
 | 52 | The search box has no cursor | a typo in the middle of a search means erasing back to it | **shipped in v1.19.3** — `←`/`→`, `Home`/`End`, `Delete`; `→` at the end still confirms |
 | 53 | Changes to the `:messages` list | flagged by the maintainer, low priority | **planned** — details to come from the maintainer |
 | 54 | Programs stop taking `Enter` in a terminal tab where Trail has run | `nvim` and `python` (from `!`, from `o`, and later even from the shell in that tab) ignore `Enter`; tabs where Trail never ran are fine | **shipped in v1.19.4** — win32-input-mode left on; now switched off on hand-over and exit; confirmed by the maintainer; §2.40 |
-| 55 | Trail flashes on every `o` | the shell's screen shows for an instant while the system opens the file or folder | **planned** — cause found, not fixed yet: `o` is run like a `!` command; §2.41 |
+| 55 | Trail flashes on every `o` | the shell's screen shows for an instant while the system opens the file or folder | **built 2026-12-31** — the handler runs in the background; not yet released; `decisions.md` D-605; §2.41 |
 | 56 | A folder's date, in the details column and the `modified` sort, is not its newest file's | a folder can look old while a file inside it was just edited | **kept as designed** — it is the folder's own date, as Explorer and `ls` show it; decided by the maintainer 2026-12-31, explained in the user guide; `decisions.md` D-401; §2.42 |
-| 57 | `gi` shows a different commit than VS Code | for a file changed on a merged branch, `gi` names the merge | **planned** — the walk follows only first parents; decided 2026-12-31 that `gi` must name the commit git names (`decisions.md` D-101, D-502); §2.43 |
+| 57 | `gi` shows a different commit than `git log` | for a file changed on a merged branch, `gi` names the merge | **built 2026-12-31** — `gi` names the commit `git log -1 -- <path>` names; not yet released; `decisions.md` D-101, D-502; §2.43 |
 | 58 | A spec for `gi` as a git integration | the principle that git is the source of truth for `gi` is not written into the product spec | **to discuss** — raised by the maintainer 2026-12-31, to develop with them; `decisions.md` D-101 |
+| 59 | Separate Trail's navigation from its other features | not every feature is about navigation; some may have to leave the core and become plugins, to keep navigation the primary principle | **to discuss** — raised by the maintainer 2026-12-31; `decisions.md` D-102 |
 
 ---
 
@@ -2013,6 +2014,10 @@ the alternate screen, and `main.rs` calls `terminal.clear()` and redraws everyth
 flashes, each a few milliseconds: the shell's screen, then a blank one before the redraw.
 None of it is needed: the handler draws nothing in the terminal.
 
+**Fixed 2026-12-31, not yet released** (`actions/os_open.rs`, `decisions.md` D-605), as
+proposed below, except on a Unix without a desktop session, where `xdg-open` may run a
+terminal program and still gets the terminal.
+
 **Fix, proposed.** Start the handler without handing over the terminal: stdin, stdout and
 stderr set to null, on Windows with `CREATE_NO_WINDOW` (`CommandExt::creation_flags`,
 which is safe code), and waited for on the blocking pool so a failure still reaches the
@@ -2048,16 +2053,19 @@ date found inside. The second means reading every folder
 below each listed folder: a worker job, with a limit for very large trees, the date filled
 in when it arrives, and the `modified` sort re-ordered as dates come in.
 
-### 2.43 `gi` shows a different commit than VS Code
+### 2.43 `gi` shows a different commit than `git log`
 
-Reported by the maintainer 2026-12-31.
+Reported by the maintainer 2026-12-31 (found by comparing with another tool; git itself is
+the reference, `decisions.md` D-101).
 
 **Cause, confirmed.** `git_log::walk` follows only first parents
 (`ancestors().first_parent_only()`). A change made on a branch and merged reaches the
-trunk's first-parent line in the merge commit, so `gi` names the merge. `git log -- <path>`,
-and VS Code, which uses it, follow the parent the file came from and name the commit that
-really made the change. Measured on one of the maintainer's repositories (69 merges in 250
+trunk's first-parent line in the merge commit, so `gi` names the merge. `git log -- <path>`
+follows the parent the file came from and names the commit that really made the change. Measured on one of the maintainer's repositories (69 merges in 250
 commits): 53 of 60 sampled files get a different commit from `gi` than from `git log`.
+
+**Fixed 2026-12-31, not yet released** (`git_log::unchanged_parent`), as proposed below; a
+test builds a repository with a merge and checks each answer against `git log` itself.
 
 **Fix, proposed.** Walk the way `git log` simplifies history for a path. At each commit,
 if any parent holds the same object at the path, move to that parent: the commit did not

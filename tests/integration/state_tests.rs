@@ -1919,3 +1919,26 @@ fn a_wrapped_line_scrolls_one_row_at_a_time() {
     state.scroll_preview_pages(1);
     assert_eq!(state.preview.scroll_row, 0);
 }
+
+// ── `o` opens with the OS handler without taking the terminal ────────────────
+
+#[test]
+fn o_opens_the_selection_in_the_background_on_windows_and_macos() {
+    let dir = make_test_dir();
+    let mut state = AppState::new(dir.path().to_owned()).unwrap();
+    let selected = state.selected_entry().unwrap().path.clone();
+
+    trail::actions::apply(trail::actions::Action::OpenWithOs, &mut state).unwrap();
+
+    if cfg!(any(windows, target_os = "macos")) {
+        match state.pending_external.take() {
+            Some(trail::actions::Action::OpenInBackground { argv, path, .. }) => {
+                assert_eq!(path, selected);
+                assert_eq!(argv.last(), Some(&selected.display().to_string()));
+            }
+            other => panic!("expected a background open, got {other:?}"),
+        }
+    } else {
+        assert!(state.pending_external.is_some(), "an open should be queued");
+    }
+}

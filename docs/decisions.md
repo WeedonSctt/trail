@@ -37,9 +37,9 @@ Entry format:
 **D-101 Git is the source of truth for anything git-related** — *2026-12-31, the maintainer*
 **Decision.** Where Trail shows what git knows (the `gi` view, the status marks), it shows
 what git itself would answer. If Trail and git disagree, Trail is wrong.
-**Why.** `gi` is a git integration inside Trail, not a history tool of its own. A user
-checks what it says against `git log`, VS Code or any other git tool, and an answer that
-differs from all of them is a bug from the user's point of view, however defensible.
+**Why.** `gi` is a git integration inside Trail, not a history tool of its own. What it
+shows is what git knows, so the reference is git itself (`git log`, `git status`), not any
+other tool built on it. An answer that differs from git's is a bug, however defensible.
 **Details.** D-501, D-502; `upcoming_features.md` §2.43.
 
 **D-102 Trail is navigation first; git actions stay outside it** — *2026-12-23, the maintainer*
@@ -218,18 +218,19 @@ comparison per commit, bounded by the 20 000-commit limit. It answers "when did 
 my branch", which is how `git log --first-parent` reads a history. The choice was written into
 `upcoming_features.md` §2.32 as "a merge counts as the change it brought onto the branch",
 but never put to the maintainer as a question.
-**Why it was wrong.** Plain `git log -- <path>` and VS Code name the commit that made the
-change, so `gi` disagreed with git on most files in a repository that merges branches (53 of
-60 sampled in one of the maintainer's). That breaks D-101.
+**Why it was wrong.** Plain `git log -- <path>` names the commit that made the change, so
+`gi` disagreed with git on most files in a repository that merges branches (53 of 60 sampled
+in one of the maintainer's). That breaks D-101.
 
-**D-502 `gi` names the commit git names** — *2026-12-31, the maintainer; fix planned*
+**D-502 `gi` names the commit git names** — *2026-12-31, the maintainer; built 2026-12-31*
 **Decision.** The last commit that changed an entry is the one `git log -1 -- <path>` reports.
 **Why.** D-101: git is the source of truth for `gi`.
 **How.** Follow history the way `git log` does for a path. At each commit, if any parent holds
 the same object at the path, the commit did not change it: move to that parent. A commit
 that differs from every parent made the change, including a merge whose conflict was resolved
 by hand, which `git log` names too. This is still one path through the history.
-**Details.** `upcoming_features.md` §2.43.
+A test builds a repository with a merge and checks every answer against `git log` itself.
+**Details.** `upcoming_features.md` §2.43; `src/workers/git_log.rs`.
 
 ---
 
@@ -261,6 +262,19 @@ running a program, at exit and on a crash.
 **Why.** The mode belongs to the terminal tab, so left on it broke `Enter` for every later
 program in that tab.
 **Details.** `upcoming_features.md` §2.40.
+
+**D-605 `o` runs the OS handler in the background, except on a Unix without a desktop** —
+*2026-12-31, the maintainer (the background run); the exception by the agent, not reviewed*
+**Decision.** `o` starts the system's handler on the worker pool with no terminal attached,
+and Trail keeps the screen. A failure still shows in the status bar and the exit summary
+still counts the open. On Linux and the other Unixes, when neither `DISPLAY` nor
+`WAYLAND_DISPLAY` is set, `o` hands the terminal over as `!` does.
+**Why.** The handler opens its own window and draws nothing in the terminal, so handing the
+terminal over only flashed the shell's screen. Without a desktop session (over SSH, say),
+`xdg-open` may fall back to a program that runs in the terminal, which then needs it.
+**Cost / rejected.** Run in the background, the handler cannot ask anything in the terminal;
+none of the three does. Running in the background everywhere was rejected for that SSH case.
+**Details.** `upcoming_features.md` §2.41; `src/actions/os_open.rs`.
 
 **D-604 On Windows, the cursor is shown for the instant an image is sent** — *2026-12-23, the
 agent, confirmed by the maintainer's test (v1.19.5)*

@@ -818,6 +818,17 @@ fn handle_key_event(
         state.git = None;
     }
 
+    // `o`: the OS handler opens its own window, so Trail keeps the screen and
+    // the handler runs on the blocking pool (`actions::os_open`).
+    if matches!(
+        state.pending_external,
+        Some(Action::OpenInBackground { .. })
+    ) {
+        if let Some(Action::OpenInBackground { argv, cwd, path }) = state.pending_external.take() {
+            actions::os_open::spawn(argv, cwd, path, worker_tx.clone());
+        }
+    }
+
     // Phase 6: drain any pending external action (editor-open or !shell).
     // run_external is synchronous (blocks until the child exits) but we must
     // call it here on the UI thread because it manipulates terminal state.
