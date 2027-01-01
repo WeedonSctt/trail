@@ -133,8 +133,8 @@ test itself).
 | 55 | Trail flashes on every `o` | the shell's screen shows for an instant while the system opens the file or folder | **shipped in v1.19.8** — confirmed by the maintainer; the handler runs in the background; `decisions.md` D-605; §2.41 |
 | 56 | A folder's date, in the details column and the `modified` sort, is not its newest file's | a folder can look old while a file inside it was just edited | **kept as designed** — it is the folder's own date, as Explorer and `ls` show it; decided by the maintainer 2026-12-31, explained in the user guide; `decisions.md` D-401; §2.42 |
 | 57 | `gi` shows a different commit than `git log` | for a file changed on a merged branch, `gi` names the merge | **shipped in v1.19.8** — `gi` names the commit `git log -1 -- <path>` names; `decisions.md` D-101, D-502; §2.43 |
-| 58 | Git integration: what it is and where it stops | the idea behind `gi` (git usable from inside Trail) grew feature by feature and was never written down | **in discussion** — merged into item 59; git is the reference only in git features (D-101); §2.44 |
-| 59 | Separate Trail's navigation from its other features | not every feature is about navigation; some may have to leave the core and become plugins, to keep navigation the primary principle | **in discussion** — step 1, define navigation, comes first; `decisions.md` D-102; §2.44 |
+| 58 | Git integration: what it is and where it stops | the idea behind `gi` (git usable from inside Trail) grew feature by feature and was never written down | **settled 2026-12-31** — with item 59; git is the reference only in git features (D-101); when a tool earns a place in the core is still open; §2.44 |
+| 59 | Separate Trail's navigation from its other features | not every feature is about navigation; some may have to leave the core and become plugins, to keep navigation the primary principle | **settled 2026-12-31** — navigation defined, features ranked, nothing moves to plugins; `decisions.md` D-104 to D-107; §2.44 |
 
 ---
 
@@ -2100,6 +2100,19 @@ The agreed order:
    removed. This step decides whether moving them to plugins is feasible, and how much the
    plugin API must grow.
 4. **A rule for integrations** (fzf, git, others): when a tool earns a place in the core.
+
+**Outcome, 2026-12-31.**
+
+1. **Defined** (D-104): navigation is changing where you are or what you are pointing at.
+   What makes it easier without being part of it (details, git marks, search, the folder
+   preview) is what navigation *draws on*.
+2. **Sorted** by a ranking rather than feature by feature (D-105): moving; what informs
+   moving; file management; workspace features. The rule: navigation has the highest
+   priority, and no feature may make anything ranked above it slower or harder. It replaces
+   "every other feature exists to support navigation", which a workspace cannot honour.
+3. **Nothing moves to plugins** (D-107): the rule asks features not to get in the way, not
+   to be navigation. Effort goes to navigation before new features (D-106).
+4. **Integrations:** still open. D-105's ranking is the test any new one will face.
 
 ## 3. Sequencing
 

@@ -20,7 +20,11 @@ your shell in the directory you finished in.
 
 It is not a fuzzy finder and not a file picker. Trail is built around one principle:
 
-> **Navigation is the primary task. Every other feature exists to support it without interrupting the flow.**
+> **Navigation has the highest priority. No feature may make anything ranked above it slower or harder.**
+
+The ranking: moving through the filesystem first, then what helps you decide where to go
+(details, git marks, search, the folder preview), then file management, then everything
+else (the terminal panel, the editor, file preview). Moving never waits on anything below it.
 
 ### Why Trail?
 

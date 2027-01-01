@@ -109,9 +109,8 @@ release. Each has its own folder beside the repository.
    | `feat/preview-scroll` | GitHub | one commit, "the path was drawn twice". The same fix shipped on `main` in a different form (`upcoming_features.md` §1, row 8) |
    | `backup/pre-release-tags` | this machine only | the same "path drawn twice" commit; the other 14 are already on `main` |
 5. **Review the agent's decisions** marked *not reviewed* in `decisions.md`.
-6. **What navigation means in Trail** (`upcoming_features.md` §2.44, items 58 and 59, git
-   integration included). Open questions: does the agent's proposed definition match yours,
-   and is Trail a file manager or a navigation tool first?
+6. **When a tool integration earns a place in Trail** (`upcoming_features.md` §2.44, step
+   4). The rest of that discussion was settled on 2026-12-31: `decisions.md` D-104 to D-107.
 
 ## 5. Known problems
 

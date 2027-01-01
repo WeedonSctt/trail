@@ -61,6 +61,69 @@ tools** — *2026-12-31, the maintainer (stated for folder dates, D-401)*
 looks wrong even when its own answer is defensible.
 **Details.** D-401.
 
+**D-104 What navigation is** — *2026-12-31, the maintainer and the agent*
+**Decision.** Navigation is changing where you are (the directory) or what you are pointing
+at (the entry). Both files and folders are part of the filesystem, but you can only be *in*
+a folder; a file can only be pointed at. So there are two kinds of movement, both
+navigation: changing location (entering and leaving folders, `:cd`, bookmarks, history
+jumps, switching tabs) and changing position (moving the selector within a folder).
+**What navigation draws on.** Features that make navigating easier without being part of
+it: details (sizes, dates), git marks, search, the folder preview. The test is *could you
+still navigate without it?* Without moving, no; without these, yes, only less easily. For
+priorities they count with navigation, below moving itself (D-105).
+**Why.** A definition is needed to apply the rule of D-105. A broader one (navigation as
+the whole act: looking, deciding, moving) was considered and liked, but it stretches: almost
+everything on screen helps decide, so most inspecting features could claim to be
+navigation, and the rule would stop deciding anything. What the broad view gets right,
+that looking and deciding are tied to moving, is kept by "what navigation draws on".
+**Rejected.** Navigation as only `h` `j` `k` `l`; navigation as the whole act.
+**Details.** `upcoming_features.md` §2.44.
+
+**D-105 The ranking of Trail's features, and the rule over it** — *2026-12-31, the
+maintainer and the agent*
+**Decision.** Trail is a workspace (navigating, inspecting and acting on the filesystem),
+and its features rank:
+1. **Moving**: changing where you are or what you are pointing at. It never waits on
+   anything.
+2. **What informs moving** (what navigation draws on, D-104): details, git marks, search,
+   the folder preview. It may arrive late, but never holds a move.
+3. **File management**: acting on what you have navigated to (copy, move, delete, rename,
+   marks, yanks).
+4. **Workspace features**: the terminal panel, the editor, `gi`, file and image preview,
+   commands.
+
+Tiers 1 and 2 together are "navigation" for priorities. The rule:
+
+> **Navigation has the highest priority. No feature may make anything ranked above it
+> slower or harder.**
+
+**Why.** The old principle, "every other feature exists to support navigation", is false for
+a workspace: copying a file or the terminal panel does not help anyone move. Asking every
+feature not to get in the way of those above it is true, and can be checked feature by
+feature. "Moving never waits" is what `CLAUDE.md` §4's first invariant (the UI thread never
+blocks) already enforces: git, previews and images arrive from the background.
+**Replaces.** The principle line in `README.md` and `trail.md`, which now state this rule.
+**Details.** `upcoming_features.md` §2.44.
+
+**D-106 Work on navigation comes before new features** — *2026-12-31, the maintainer*
+**Decision.** Since navigation is the primary task, effort goes first to navigating well
+(speed, correctness, reach), not to adding features.
+**Why.** New features, each reasonable on its own, are how Trail would drift from its
+primary task.
+
+**D-107 Features are not moved out of Trail to satisfy the principle** — *2026-12-31, the
+maintainer*
+**Decision.** Features outside navigation (the terminal panel, `gi`, previews) stay in
+Trail; none is moved into a plugin to keep the core navigation-only, and later proposals of
+that kind are declined the same way.
+**Why.** With the ranking of D-105, the principle no longer requires every feature to be
+navigation, only that none gets in its way. Moving the terminal panel or image preview to a
+plugin would also need a plugin API nearly as large as Trail itself.
+**Cost.** The core stays larger than a navigation-only tool would be. D-105's rule is what
+keeps that weight off navigation.
+**Details.** `upcoming_features.md` §2.44; D-906 for the separate rule on bringing branches
+up to date.
+
 ---
 
 ## 2. Navigation and listing
@@ -267,7 +330,8 @@ program in that tab.
 **Details.** `upcoming_features.md` §2.40.
 
 **D-605 `o` runs the OS handler in the background, except on a Unix without a desktop** —
-*2026-12-31, the maintainer (the background run); the exception by the agent, not reviewed*
+*2026-12-31, the maintainer (the background run); the exception by the agent, confirmed by
+the maintainer on 2026-12-31*
 **Decision.** `o` starts the system's handler on the worker pool with no terminal attached,
 and Trail keeps the screen. A failure still shows in the status bar and the exit summary
 still counts the open. On Linux and the other Unixes, when neither `DISPLAY` nor

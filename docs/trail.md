@@ -10,7 +10,20 @@ The application is intended to become part of the user's daily shell workflow. I
 
 Trail is designed around one principle:
 
-> **Navigation is the primary task. Every other feature exists to support it without interrupting the user's flow.**
+> **Navigation has the highest priority. No feature may make anything ranked above it slower or harder.**
+
+*Navigation* is changing where you are (the directory) or what you are pointing at (the
+entry). Trail's features rank:
+
+1. **Moving**: entering and leaving folders, `:cd`, bookmarks, history jumps, tabs, and
+   moving the selector. It never waits on anything.
+2. **What informs moving**: details, git marks, search, the folder preview. It may arrive
+   late, but never holds a move.
+3. **File management**: copy, move, delete, rename, marks, yanks.
+4. **Workspace features**: the terminal panel, the editor, `gi`, file and image preview,
+   commands.
+
+The reasons are in [`decisions.md`](decisions.md) D-104 to D-107.
 
 ---
 
