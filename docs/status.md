@@ -12,16 +12,19 @@ probably newer; check the date first.
 
 | | |
 |---|---|
-| Current release | **v1.19.5**, released 2026-12-23 from `main` |
-| Published on | GitHub Releases (five platforms) and crates.io as `trail-fm` 1.19.5 |
+| Current release | **v1.19.8**, released 2026-12-31 from `main` |
+| Published on | GitHub Releases (five platforms) and crates.io as `trail-fm` 1.19.8 |
 | `main` | current, pushed, nothing uncommitted |
-| Unreleased changes | `gi` names the commit git names; `o` opens in the background. Both on branch `fix/open-and-gi`, released after the maintainer tests `o` |
+| Unreleased changes | none in the program: `CHANGELOG.md`'s `[Unreleased]` section is empty |
 | `TODO(phase-N)` markers | none left |
 
 ## 2. What recent releases shipped
 
 The full list is in [`CHANGELOG.md`](../CHANGELOG.md). The last few releases in brief:
 
+- **v1.19.8:** `gi` names the commit git names; `o` opens without flashing the screen.
+  v1.19.6 and v1.19.7 were tagged but never released (a new Rust lint, then a test that
+  relied on the build machine's git identity).
 - **v1.19.5:** images land in the preview again in WezTerm on Windows.
 - **v1.19.4:** programs take `Enter` again in a Windows terminal tab where Trail has run.
 - **v1.19.3:** the search box has a cursor.
@@ -105,10 +108,10 @@ release. Each has its own folder beside the repository.
    | `release/v1.8.0` | GitHub | none |
    | `feat/preview-scroll` | GitHub | one commit, "the path was drawn twice". The same fix shipped on `main` in a different form (`upcoming_features.md` §1, row 8) |
    | `backup/pre-release-tags` | this machine only | the same "path drawn twice" commit; the other 14 are already on `main` |
-5. **Develop the idea of `gi` as a git integration** (`upcoming_features.md` item 58). You asked to be reminded: git is the source of truth for `gi` (`decisions.md` D-101), and the product spec does not say so yet.
-6. **Review the agent's decisions** marked *not reviewed* in `decisions.md`.
-7. **Discuss separating Trail's navigation from its other features** (`upcoming_features.md` item 59). Your note: not every feature is about navigation; some may have to leave Trail's core and become plugins, to keep navigation the primary principle.
-8. **Test `o` without the flash** (issue 55): built, waiting on your test before release, together with `gi` naming the commit git names (issue 57).
+5. **Review the agent's decisions** marked *not reviewed* in `decisions.md`.
+6. **What navigation means in Trail** (`upcoming_features.md` §2.44, items 58 and 59, git
+   integration included). Open questions: does the agent's proposed definition match yours,
+   and is Trail a file manager or a navigation tool first?
 
 ## 5. Known problems
 

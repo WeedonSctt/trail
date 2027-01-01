@@ -225,7 +225,7 @@ but never put to the maintainer as a question.
 `gi` disagreed with git on most files in a repository that merges branches (53 of 60 sampled
 in one of the maintainer's). That breaks D-101.
 
-**D-502 `gi` names the commit git names** — *2026-12-31, the maintainer; built 2026-12-31*
+**D-502 `gi` names the commit git names** — *2026-12-31, the maintainer; shipped in v1.19.8*
 **Decision.** The last commit that changed an entry is the one `git log -1 -- <path>` reports.
 **Why.** D-101: git is the source of truth for `gi`.
 **How.** Follow history the way `git log` does for a path. At each commit, if any parent holds

@@ -443,9 +443,9 @@ with a patch release, and annotate the bad release's notes with a pointer to the
 
   When the maintainer says the RAM is in, delete `.cargo/config.toml` and this entry. The
   `.gitignore` line can stay.
-- Released: **v1.19.5**, from `main`, which is current and pushed. Also on crates.io as
-  `trail-fm` (1.11.1 through 1.19.5, skipping 1.14.0, which never reached it, and 1.18.0,
-  tagged but never released: its release build failed a test).
+- Released: **v1.19.8**, from `main`, which is current and pushed. Also on crates.io as
+  `trail-fm` (1.11.1 through 1.19.8, skipping 1.14.0, which never reached it, and 1.18.0,
+  1.19.6 and 1.19.7, tagged but never released: their release builds failed).
 - The Homebrew tap (`WeedonSctt/homebrew-trail`), the Scoop bucket
   (`WeedonSctt/trail-scoop-bucket`) and the AUR package **do not exist** (checked
   2026-10-21) — release step 9 has had nowhere to push. `README.md` and
@@ -517,5 +517,15 @@ with a patch release, and annotate the bad release's notes with a pointer to the
   fresh set beside them; `target/` had reached 50 GB. After either change run `cargo clean`,
   in the `trail-plugin-api` worktree too, if it has built anything. Keep `target/preview-test`,
   which holds hand-written files: delete the other folders by name rather than cleaning it.
+- **GitHub builds with the newest stable Rust; this machine may be behind** (1.97 against
+  1.101 on 2026-12-31). A new clippy lint then fails CI and the release build while every
+  local gate passes, which is how v1.19.6 was lost. Before tagging, check that the CI run on
+  `main` for the commit is green, or run clippy with CI's version
+  (`rustup toolchain install <ver> --profile minimal -c clippy`, then
+  `cargo +<ver> clippy ... --target-dir target/rust<ver>`, and delete that folder after).
+- **A test that runs `git` must bring its own identity** (`-c user.name=… -c user.email=…`,
+  with `GIT_CONFIG_GLOBAL` pointed at the null device) for *every* git command. The
+  maintainer's global config hides a missing one; CI's runner has none, and git refuses to
+  merge or commit. That is how v1.19.7 was lost.
 - Line endings: the working tree is CRLF on Windows, the repo is LF. `git diff` warnings
   about this are expected and not something to fix.
