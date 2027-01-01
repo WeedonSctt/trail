@@ -192,6 +192,19 @@ pub enum WorkerMsg {
     /// A deep search (`/@…`) found more paths, or its matcher moved on.
     DeepSearchTick,
 
+    /// The OS handler started by `o` in the background has exited
+    /// ([`crate::actions::os_open`]).
+    Opened {
+        /// The entry it was asked to open.
+        path: std::path::PathBuf,
+        /// The directory it ran in, for plugins told of the run.
+        cwd: std::path::PathBuf,
+        /// Who asked for it, which decides who hears how it went.
+        origin: crate::plugin::request::Origin,
+        /// How the handler ended.
+        report: crate::actions::run_report::RunReport,
+    },
+
     /// The items behind a delete confirmation have been counted.
     DeleteCount {
         /// Which confirmation asked; a late answer for an earlier one is dropped.
@@ -387,6 +400,20 @@ pub fn merge(msg: WorkerMsg, state: &mut AppState) {
         }
 
         WorkerMsg::DeepSearchTick => state.refresh_deep_search(),
+
+        WorkerMsg::Opened {
+            path,
+            cwd,
+            origin,
+            report,
+        } => {
+            let opens = crate::summary::Opens::OsHandler(path);
+            state.stats.record_open(&opens, &report.result, None, None);
+            // As for a run that had the terminal: a failure reaches the status
+            // bar, and plugins hear of the run either way.
+            crate::actions::report_run(state, &report, cwd, origin);
+            state.dirty = true;
+        }
 
         WorkerMsg::DeleteCount { generation, items } => {
             if state.deletions.counted(generation, items) && state.pending_delete {

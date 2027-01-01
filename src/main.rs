@@ -959,6 +959,18 @@ fn run_external(
     worker_tx: &mpsc::Sender<WorkerMsg>,
     title: &mut WindowTitle,
 ) {
+    // `o`: the OS handler opens its own window, so Trail keeps the screen and
+    // the handler runs on the blocking pool (`actions::os_open`).
+    if let Action::OpenInBackground {
+        argv,
+        cwd,
+        path,
+        origin,
+    } = command
+    {
+        actions::os_open::spawn(argv, cwd, path, origin, worker_tx.clone());
+        return;
+    }
     if let Action::RunExternal {
         argv,
         cwd,

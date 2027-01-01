@@ -1,9 +1,13 @@
 //! The last commit that changed one entry, for the git view (`gi`).
 //!
-//! Walks the history from `HEAD`, first parent only, and stops at the newest
-//! commit whose tree holds a different object at the entry's path than its
-//! parent's does. For a folder that is the last commit that changed anything
-//! inside it, since a folder's tree object changes with its contents.
+//! Answers what `git log -1 -- <path>` answers: git is the source of truth for
+//! the view (`docs/decisions.md` D-101). From `HEAD`, a commit that holds the
+//! same object at the entry's path as one of its parents did not change it, so
+//! the walk moves to that parent; the first commit that differs from every
+//! parent is the answer. A change made on a branch is found on that branch,
+//! not credited to the merge that brought it in. For a folder that is the last
+//! commit that changed anything inside it, since a folder's tree object changes
+//! with its contents.
 //!
 //! Runs on the blocking pool (invariant 1): a file untouched for years means a
 //! long walk. The walk stops after [`MAX_COMMITS`], and the view says so rather
@@ -122,30 +126,41 @@ fn walk(repo: &gix::Repository, relative: &Path) -> Result<EntryHistory, BoxErro
             .map(|entry| entry.object_id()))
     };
 
-    let mut newer: Option<(gix::Commit<'_>, Option<gix::ObjectId>)> = None;
-    let walk = head.ancestors().first_parent_only().all()?;
-    for (count, info) in walk.enumerate() {
-        if count >= MAX_COMMITS {
-            return Ok(EntryHistory::TooOld);
+    // The object HEAD holds at the path, which every commit followed below holds too.
+    let Some(wanted) = object_at(&head)? else {
+        // HEAD does not have it: never committed, or deleted since.
+        return Ok(EntryHistory::NotCommitted);
+    };
+    let mut commit = head;
+    for _ in 0..MAX_COMMITS {
+        match unchanged_parent(repo, &commit, wanted, &object_at)? {
+            Some(parent) => commit = parent,
+            // It differs from every parent (or the commit has none): this one changed it.
+            None => return Ok(EntryHistory::Changed(describe(&commit)?)),
         }
-        let commit = info?.object()?;
-        let here = object_at(&commit)?;
-        match newer {
-            // HEAD does not have it: never committed, or deleted since.
-            None if here.is_none() => return Ok(EntryHistory::NotCommitted),
-            // The newer commit changed it relative to this one.
-            Some((changed, theirs)) if theirs != here => {
-                return Ok(EntryHistory::Changed(describe(&changed)?));
-            }
-            _ => {}
+    }
+    Ok(EntryHistory::TooOld)
+}
+
+/// The first parent of `commit` that holds `wanted` at the path, if any.
+///
+/// This is `git log`'s history simplification for a path: a commit identical
+/// to one of its parents there did not change it, and the history is followed
+/// through that parent alone. So a change made on a merged branch is found on
+/// that branch, not credited to the merge (`docs/decisions.md` D-502).
+fn unchanged_parent<'repo>(
+    repo: &'repo gix::Repository,
+    commit: &gix::Commit<'repo>,
+    wanted: gix::ObjectId,
+    object_at: &dyn Fn(&gix::Commit<'_>) -> Result<Option<gix::ObjectId>, BoxError>,
+) -> Result<Option<gix::Commit<'repo>>, BoxError> {
+    for id in commit.parent_ids() {
+        let parent = repo.find_commit(id)?;
+        if object_at(&parent)? == Some(wanted) {
+            return Ok(Some(parent));
         }
-        newer = Some((commit, here));
     }
-    // Reached the first commit without a change: the first commit added it.
-    match newer {
-        Some((first, _)) => Ok(EntryHistory::Changed(describe(&first)?)),
-        None => Ok(EntryHistory::NotCommitted),
-    }
+    Ok(None)
 }
 
 /// The parts of `commit` the view shows.
@@ -179,6 +194,100 @@ mod tests {
         if gix::discover(dir.path()).is_err() {
             assert_eq!(last_change(dir.path()), EntryHistory::NotRepository);
         }
+    }
+
+    /// Runs `git` in `dir` with no user or system configuration, returning
+    /// stdout, or `None` when git is not installed.
+    fn git(dir: &Path, args: &[&str]) -> Option<String> {
+        let null = if cfg!(windows) { "NUL" } else { "/dev/null" };
+        let out = std::process::Command::new("git")
+            .current_dir(dir)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_CONFIG_GLOBAL", null)
+            .args([
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.com",
+                "-c",
+                "commit.gpgsign=false",
+                "-c",
+                "init.defaultBranch=main",
+            ])
+            .args(args)
+            .output()
+            .ok()?;
+        assert!(out.status.success(), "git {args:?}: {out:?}");
+        Some(String::from_utf8_lossy(&out.stdout).trim().to_owned())
+    }
+
+    fn write(dir: &Path, name: &str, text: &str) {
+        let path = dir.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+
+    fn hash_of(history: EntryHistory) -> String {
+        match history {
+            EntryHistory::Changed(change) => change.hash,
+            other => panic!("expected a change, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn the_last_change_is_the_commit_git_log_names_across_merges() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path();
+        if git(repo, &["init", "-q"]).is_none() {
+            return; // no git on this machine
+        }
+        write(repo, "dir/a.txt", "1");
+        write(repo, "b.txt", "1");
+        write(repo, "c.txt", "1");
+        git(repo, &["add", "."]);
+        git(repo, &["commit", "-q", "-m", "first"]);
+
+        // On a branch: change `dir/a.txt`, and `c.txt` one way.
+        git(repo, &["checkout", "-q", "-b", "feature"]);
+        write(repo, "dir/a.txt", "2");
+        write(repo, "c.txt", "feature");
+        git(repo, &["commit", "-q", "-am", "feature change"]);
+        let feature = git(repo, &["rev-parse", "--short=7", "HEAD"]).unwrap();
+
+        // On main: change `b.txt`, and `c.txt` another way.
+        git(repo, &["checkout", "-q", "main"]);
+        write(repo, "b.txt", "2");
+        write(repo, "c.txt", "main");
+        git(repo, &["commit", "-q", "-am", "main change"]);
+        let main = git(repo, &["rev-parse", "--short=7", "HEAD"]).unwrap();
+
+        // Merge; `c.txt` conflicts and is resolved by hand to something new.
+        let _ = std::process::Command::new("git")
+            .current_dir(repo)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .args(["merge", "-q", "--no-ff", "--no-commit", "feature"])
+            .output();
+        write(repo, "c.txt", "resolved");
+        git(repo, &["add", "."]);
+        git(repo, &["commit", "-q", "-m", "merge feature"]);
+        let merge = git(repo, &["rev-parse", "--short=7", "HEAD"]).unwrap();
+
+        // What Trail answers, path by path, is what `git log` answers.
+        for (path, expected) in [
+            ("dir/a.txt", &feature),
+            ("dir", &feature),
+            ("b.txt", &main),
+            ("c.txt", &merge),
+        ] {
+            let git_says = git(
+                repo,
+                &["log", "-1", "--format=%h", "--abbrev=7", "--", path],
+            );
+            assert_eq!(git_says.as_ref(), Some(expected), "git log for {path}");
+            assert_eq!(&hash_of(last_change(&repo.join(path))), expected, "{path}");
+        }
+        // The repository's own folder: its last commit.
+        assert_eq!(hash_of(last_change(repo)), merge);
     }
 
     #[test]

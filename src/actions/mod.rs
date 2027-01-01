@@ -8,6 +8,7 @@ pub mod clipboard;
 pub mod clipboard_route;
 pub mod deletion;
 pub mod fs_ops;
+pub mod os_open;
 pub mod progress;
 pub mod rename_name;
 pub mod run_report;
@@ -205,6 +206,23 @@ pub enum Action {
         origin: Origin,
     },
 
+    /// Open `path` with the OS handler without handing the terminal over.
+    ///
+    /// Produced by `apply` for `o` where [`os_open::runs_in_background`] holds;
+    /// the event loop starts it with [`os_open::spawn`] and its outcome comes
+    /// back as [`crate::workers::WorkerMsg::Opened`]. Queued in
+    /// `pending_external`, like [`Action::RunExternal`].
+    OpenInBackground {
+        /// The handler's argument vector, from [`os_open::handler_argv`].
+        argv: Vec<String>,
+        /// Working directory for the handler. Typically `state.cwd`.
+        cwd: std::path::PathBuf,
+        /// The entry opened, for the exit summary and the error message.
+        path: std::path::PathBuf,
+        /// Who asked for it, which decides who hears how it went.
+        origin: Origin,
+    },
+
     // ── Quit ─────────────────────────────────────────────────────────────
     /// Quit the application normally (writes `--cwd-file` in Phase 6).
     Quit,
@@ -217,8 +235,8 @@ pub enum Action {
     // ── OS open ─────────────────────────────────────────────────────────
     /// Open the selected entry with the OS default handler.
     ///
-    /// On macOS uses `open`, on Linux `xdg-open`, on Windows `explorer`.
-    /// Bound to `o` in Navigation Mode.
+    /// On macOS uses `open`, on Linux `xdg-open`, on Windows `cmd /C start`.
+    /// Bound to `o` in Navigation Mode. See [`os_open`].
     OpenWithOs,
 
     // ── Tab management (Phase 8) ──────────────────────────────────────
@@ -846,11 +864,11 @@ pub fn apply(action: Action, state: &mut AppState) -> Result<(), StateError> {
             state.dirty = true;
         }
 
-        Action::RunExternal { .. } => {
-            // RunExternal is never dispatched through apply() — the event loop
-            // in main.rs intercepts it and calls shell_exec::run_external
-            // directly. If it reaches here, it's a caller bug; log and ignore.
-            tracing::debug!("RunExternal reached apply() — should be handled by event loop");
+        Action::RunExternal { .. } | Action::OpenInBackground { .. } => {
+            // Neither is dispatched through apply(): the event loop in main.rs
+            // takes them from `pending_external` and runs them itself. If one
+            // reaches here, it's a caller bug; log and ignore.
+            tracing::debug!("an external run reached apply() — should be handled by event loop");
         }
 
         Action::Quit | Action::Cancel => {
@@ -860,30 +878,26 @@ pub fn apply(action: Action, state: &mut AppState) -> Result<(), StateError> {
         // ── OS open ───────────────────────────────────────────────────────────
         Action::OpenWithOs => {
             if let Some(entry) = state.selected_entry().cloned() {
-                #[cfg(target_os = "macos")]
-                let argv = vec!["open".to_owned(), entry.path.display().to_string()];
-                #[cfg(target_os = "linux")]
-                let argv = vec!["xdg-open".to_owned(), entry.path.display().to_string()];
-                #[cfg(target_os = "windows")]
-                let argv = vec![
-                    "cmd.exe".to_owned(),
-                    "/C".to_owned(),
-                    "start".to_owned(),
-                    String::new(), // window title (required by start)
-                    entry.path.display().to_string(),
-                ];
-                #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
-                let argv = vec!["xdg-open".to_owned(), entry.path.display().to_string()];
-
-                state.pending_external = Some(Action::RunExternal {
-                    argv,
-                    cwd: state.cwd.clone(),
-                    // The OS handler opens its own window; there is no output
-                    // here to hold the screen for.
-                    pause: shell_exec::ShellPause::Never,
-                    label: None,
-                    opens: Some(crate::summary::Opens::OsHandler(entry.path.clone())),
-                    origin: announce::acting(state),
+                let argv = os_open::handler_argv(&entry.path);
+                state.pending_external = Some(if os_open::runs_in_background() {
+                    // The handler opens its own window: Trail keeps the screen.
+                    Action::OpenInBackground {
+                        argv,
+                        cwd: state.cwd.clone(),
+                        path: entry.path.clone(),
+                        origin: announce::acting(state),
+                    }
+                } else {
+                    // A Unix without a desktop: `xdg-open` may run a terminal
+                    // program, so it gets the terminal, as `!` commands do.
+                    Action::RunExternal {
+                        argv,
+                        cwd: state.cwd.clone(),
+                        pause: shell_exec::ShellPause::Never,
+                        label: None,
+                        opens: Some(crate::summary::Opens::OsHandler(entry.path.clone())),
+                        origin: announce::acting(state),
+                    }
                 });
                 state.dirty = true;
             }

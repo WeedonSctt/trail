@@ -29,6 +29,19 @@ the commits said rather than what the users saw.
 
 ## [Unreleased]
 
+## [1.19.6] - 2026-12-31
+
+### Fixed
+
+- **`gi` names the commit git names.** For a file changed on a branch that was later
+  merged, `gi` showed the merge commit; it now shows the commit that made the change, the
+  one `git log -1 -- <file>` reports. Git is the reference for everything `gi` shows.
+- **`o` no longer flashes the screen.** Opening a file or folder with the system's program
+  used to hand the terminal over and take it back, as a `!` command does, so the shell's
+  screen showed for an instant. The program now starts in the background, and an error, if
+  any, still shows in the status bar. On Linux without a desktop session (over SSH, say),
+  `o` hands the terminal over as before, since `xdg-open` may run a program there.
+
 ## [1.19.5] - 2026-12-23
 
 ### Fixed
@@ -625,7 +638,8 @@ every machine has a system clipboard. v1.18.1 is the same release with that test
   itself, and gives up its room to the directory name on a panel too narrow for
   both.
 
-[Unreleased]: https://github.com/WeedonSctt/trail/compare/v1.19.5...HEAD
+[Unreleased]: https://github.com/WeedonSctt/trail/compare/v1.19.6...HEAD
+[1.19.6]: https://github.com/WeedonSctt/trail/compare/v1.19.5...v1.19.6
 [1.19.5]: https://github.com/WeedonSctt/trail/compare/v1.19.4...v1.19.5
 [1.19.4]: https://github.com/WeedonSctt/trail/compare/v1.19.3...v1.19.4
 [1.19.3]: https://github.com/WeedonSctt/trail/compare/v1.19.2...v1.19.3
