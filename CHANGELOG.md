@@ -29,10 +29,11 @@ the commits said rather than what the users saw.
 
 ## [Unreleased]
 
-## [1.19.7] - 2026-12-31
+## [1.19.8] - 2026-12-31
 
-v1.19.6 was tagged but never released: its release build stopped on a style check that a
-new Rust version added the same week. v1.19.7 is the same release with that fixed.
+v1.19.6 and v1.19.7 were tagged but never released: their release builds stopped, first on a
+style check that a new Rust version added the same week, then on a new test that relied on
+the build machine's git settings. v1.19.8 is the same release with both fixed.
 
 ### Fixed
 
@@ -574,8 +575,8 @@ every machine has a system clipboard. v1.18.1 is the same release with that test
   itself, and gives up its room to the directory name on a panel too narrow for
   both.
 
-[Unreleased]: https://github.com/WeedonSctt/trail/compare/v1.19.7...HEAD
-[1.19.7]: https://github.com/WeedonSctt/trail/compare/v1.19.5...v1.19.7
+[Unreleased]: https://github.com/WeedonSctt/trail/compare/v1.19.8...HEAD
+[1.19.8]: https://github.com/WeedonSctt/trail/compare/v1.19.5...v1.19.8
 [1.19.5]: https://github.com/WeedonSctt/trail/compare/v1.19.4...v1.19.5
 [1.19.4]: https://github.com/WeedonSctt/trail/compare/v1.19.3...v1.19.4
 [1.19.3]: https://github.com/WeedonSctt/trail/compare/v1.19.2...v1.19.3
