@@ -66,7 +66,9 @@ release. Each has its own folder beside the repository.
   fallen 114 commits behind. On 2026-12-14 its 4 commits were replayed onto `main`
   (v1.15.1) as the new branch `feat/plugins`, and the old branch was deleted. Its last
   commit was `53b9324`, if it is ever needed.
-- **How far behind:** not at all; `CLAUDE.md` §6 keeps it up to date with `main`.
+- **How far behind:** up to date with `main` at `ba2bbbd` (2026-12-31). Since then branches
+  are no longer brought up to date after every push (D-906), so it falls behind until it
+  is about to land.
 - **Before it can be released:** the maintainer tests it by hand, then it goes onto
   `main` and into a minor release. The design questions were settled on 2026-11-03
   (`upcoming_features.md` §2.14).
@@ -88,7 +90,7 @@ release. Each has its own folder beside the repository.
 ## 4. Waiting on the maintainer
 
 1. **Test the external previewers** (§3.2). Nothing else blocks them.
-2. **Test the plugin API** (§3.1), now that it is up to date with `main`.
+2. **Test the plugin API** (§3.1).
 3. **The Homebrew tap, Scoop bucket and AUR package.** None of the three exists (checked
    2026-10-21), so `README.md` and `installation.md` now mark them "not available yet".
    Creating them is your call.
@@ -177,7 +179,7 @@ When the RAM is in, delete that file and the entry in `CLAUDE.md` §9.
 
 1. Maintainer tests the external previewers; update the branch on top of `main`; release
    as v1.16.0.
-2. Maintainer tests the plugin API (`feat/plugins`, already up to date with `main`), then
+2. Maintainer tests the plugin API (`feat/plugins`), then
    release it as the next minor version. Its plan document and plugin guide replace the
    ones on `main` (§5.1).
 3. Delete the old branches in §4.4, once approved.

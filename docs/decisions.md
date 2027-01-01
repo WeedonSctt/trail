@@ -40,7 +40,10 @@ what git itself would answer. If Trail and git disagree, Trail is wrong.
 **Why.** `gi` is a git integration inside Trail, not a history tool of its own. What it
 shows is what git knows, so the reference is git itself (`git log`, `git status`), not any
 other tool built on it. An answer that differs from git's is a bug, however defensible.
-**Details.** D-501, D-502; `upcoming_features.md` §2.43.
+**Scope.** Only git-related features. It is not a global statement: most of Trail has
+nothing to do with git (the maintainer, 2026-12-31).
+**Details.** D-501, D-502; `upcoming_features.md` §2.43. Where git integration fits in Trail
+as a whole is part of the open question of what counts as navigation (item 59).
 
 **D-102 Trail is navigation first; git actions stay outside it** — *2026-12-23, the maintainer*
 **Decision.** Staging, committing and other git actions are not built into Trail. They suit a
@@ -358,7 +361,7 @@ v1.7.2 shipped.
 **D-902 Branches take `main` by merge, never rebase; history is never rewritten** — *the
 maintainer and the agent*
 **Why.** The maintainer does not use git, so nothing may depend on a force-push being
-undone. Merging `main` into open branches after every push keeps each catch-up small.
+undone.
 **Details.** `CLAUDE.md` §6.
 
 **D-903 Fixes the maintainer must see work go to a test build first** — *2026-12-23, the
@@ -376,3 +379,15 @@ Silicon runners ran short and cancelled builds.
 
 **D-905 The crate is `trail-fm` on crates.io** — *the agent*
 **Why.** `trail` belongs to an unrelated library.
+
+**D-906 Open branches are not brought up to date after every push** — *2026-12-31, the
+maintainer; supersedes the rule in D-902's details*
+**Decision.** After a push to `main`, no other branch is merged up to it. A branch catches up
+only when it is about to land, or when the maintainer asks.
+**Why.** The maintainer's call. Each catch-up cost a merge, conflict resolution and a full
+set of checks on a branch that was not landing yet (the last one, into `feat/plugins` at
+`ba2bbbd`, needed the background `o` reworked for plugin announcements).
+**Cost.** A branch that waits long falls behind and its eventual catch-up is larger, which
+is what the old rule was made to prevent: `feat/external-previewers` is already 185
+commits behind.
+**Details.** `CLAUDE.md` §6.

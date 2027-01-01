@@ -133,8 +133,8 @@ test itself).
 | 55 | Trail flashes on every `o` | the shell's screen shows for an instant while the system opens the file or folder | **built 2026-12-31** — the handler runs in the background; not yet released; `decisions.md` D-605; §2.41 |
 | 56 | A folder's date, in the details column and the `modified` sort, is not its newest file's | a folder can look old while a file inside it was just edited | **kept as designed** — it is the folder's own date, as Explorer and `ls` show it; decided by the maintainer 2026-12-31, explained in the user guide; `decisions.md` D-401; §2.42 |
 | 57 | `gi` shows a different commit than `git log` | for a file changed on a merged branch, `gi` names the merge | **built 2026-12-31** — `gi` names the commit `git log -1 -- <path>` names; not yet released; `decisions.md` D-101, D-502; §2.43 |
-| 58 | A spec for `gi` as a git integration | the principle that git is the source of truth for `gi` is not written into the product spec | **to discuss** — raised by the maintainer 2026-12-31, to develop with them; `decisions.md` D-101 |
-| 59 | Separate Trail's navigation from its other features | not every feature is about navigation; some may have to leave the core and become plugins, to keep navigation the primary principle | **to discuss** — raised by the maintainer 2026-12-31; `decisions.md` D-102 |
+| 58 | Git integration: what it is and where it stops | the idea behind `gi` (git usable from inside Trail) grew feature by feature and was never written down | **in discussion** — merged into item 59; git is the reference only in git features (D-101); §2.44 |
+| 59 | Separate Trail's navigation from its other features | not every feature is about navigation; some may have to leave the core and become plugins, to keep navigation the primary principle | **in discussion** — step 1, define navigation, comes first; `decisions.md` D-102; §2.44 |
 
 ---
 
@@ -435,7 +435,7 @@ the way the `feat/plugins` branch already builds them, so the decisions cost no 
 
 **Status.** Built on `feat/plugin-api`, which forked from `main` at v1.9.1 and fell 114
 commits behind. On 2026-12-14 its commits were replayed onto `main` at v1.15.1 as the
-`feat/plugins` branch, which passes all five checks and is kept up to date with `main`; the
+`feat/plugins` branch, which passes all five checks; the
 old branch was deleted (last commit `53b9324`). It waits on the maintainer's test. Its
 version of [`plugin_api_plan.md`](plugin_api_plan.md) records these answers and replaces the
 one on `main`, which still lists them as open.
@@ -2074,6 +2074,32 @@ through the history, no more work than today's walk. A merge that differs from a
 parents (a conflict resolved by hand) is named, as `git log` names it.
 
 ---
+
+### 2.44 What navigation means in Trail, and what is outside it (items 58, 59)
+
+Raised by the maintainer on 2026-12-31. Their words, condensed:
+
+- Trail's principal task is to navigate the filesystem; every other feature should support
+  it. Some today do not strictly: the terminal panel, `gi`, file and image preview.
+- Tool integrations started as an idea of using **fzf** and **git** inside Trail when they
+  are installed. fzf became `/@` (through a dependency in Trail's code); git became `gi`.
+  The git idea was a direct integration so git could be used inside Trail, and it spread
+  gradually into several features. Integrations need not stop at fzf and git, but the
+  primary task limits them.
+- Git is the source of truth only in git-related features, not across Trail (D-101).
+- Without a clear line, new features can pull Trail away from navigation. Features outside
+  it might move to plugins, which would need a much larger plugin API.
+
+The agreed order:
+
+1. **Define navigation in Trail.** Only `h` `j` `k` `l`, or also bookmarks, tabs, `:cd`,
+   the anchor, search, history?
+2. **Sort every feature** against that definition: navigation, supports navigation, or
+   unrelated.
+3. **Decide what happens to the unrelated ones:** kept in the core, moved to plugins, or
+   removed. This step decides whether moving them to plugins is feasible, and how much the
+   plugin API must grow.
+4. **A rule for integrations** (fzf, git, others): when a tool earns a place in the core.
 
 ## 3. Sequencing
 
