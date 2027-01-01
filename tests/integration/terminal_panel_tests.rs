@@ -109,11 +109,14 @@ fn the_toggle_key_opens_a_shell_that_runs_commands() {
     assert!(frame.contains("TERMINAL"), "status badge:\n{frame}");
 
     type_line(&mut state, "echo trail-panel-marker");
-    // The command line echoes the text once; its output is the second copy.
+    // The output is a line of its own. Not a count of copies: typed before the
+    // first prompt, the echoed command can have the prompt printed inside it.
+    let is_output =
+        |line: &str| line.trim_matches(|c| c == '│' || c == ' ') == "trail-panel-marker";
     let deadline = Instant::now() + Duration::from_secs(20);
     loop {
         let frame = render(&mut state);
-        if frame.matches("trail-panel-marker").count() >= 2 {
+        if frame.lines().any(is_output) {
             break;
         }
         assert!(Instant::now() < deadline, "no command output:\n{frame}");
