@@ -199,8 +199,17 @@ mod tests {
     /// Runs `git` in `dir` with no user or system configuration, returning
     /// stdout, or `None` when git is not installed.
     fn git(dir: &Path, args: &[&str]) -> Option<String> {
+        let out = git_output(dir, args)?;
+        assert!(out.status.success(), "git {args:?}: {out:?}");
+        Some(String::from_utf8_lossy(&out.stdout).trim().to_owned())
+    }
+
+    /// [`git`]'s command, whatever its exit status. The identity comes from
+    /// here alone: a machine with no global git identity (a CI runner) must
+    /// behave like one with it.
+    fn git_output(dir: &Path, args: &[&str]) -> Option<std::process::Output> {
         let null = if cfg!(windows) { "NUL" } else { "/dev/null" };
-        let out = std::process::Command::new("git")
+        std::process::Command::new("git")
             .current_dir(dir)
             .env("GIT_CONFIG_NOSYSTEM", "1")
             .env("GIT_CONFIG_GLOBAL", null)
@@ -216,9 +225,7 @@ mod tests {
             ])
             .args(args)
             .output()
-            .ok()?;
-        assert!(out.status.success(), "git {args:?}: {out:?}");
-        Some(String::from_utf8_lossy(&out.stdout).trim().to_owned())
+            .ok()
     }
 
     fn write(dir: &Path, name: &str, text: &str) {
@@ -262,11 +269,14 @@ mod tests {
         let main = git(repo, &["rev-parse", "--short=7", "HEAD"]).unwrap();
 
         // Merge; `c.txt` conflicts and is resolved by hand to something new.
-        let _ = std::process::Command::new("git")
-            .current_dir(repo)
-            .env("GIT_CONFIG_NOSYSTEM", "1")
-            .args(["merge", "-q", "--no-ff", "--no-commit", "feature"])
-            .output();
+        // The conflict makes git exit 1; anything else means no merge started.
+        let merging =
+            git_output(repo, &["merge", "-q", "--no-ff", "--no-commit", "feature"]).unwrap();
+        assert_eq!(merging.status.code(), Some(1), "git merge: {merging:?}");
+        assert!(
+            repo.join(".git/MERGE_HEAD").exists(),
+            "no merge in progress"
+        );
         write(repo, "c.txt", "resolved");
         git(repo, &["add", "."]);
         git(repo, &["commit", "-q", "-m", "merge feature"]);
