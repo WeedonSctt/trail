@@ -114,15 +114,13 @@ primary task.
 **D-107 Features are not moved out of Trail to satisfy the principle** — *2026-12-31, the
 maintainer*
 **Decision.** Features outside navigation (the terminal panel, `gi`, previews) stay in
-Trail; none is moved into a plugin to keep the core navigation-only, and later proposals of
-that kind are declined the same way.
+Trail; none is moved into a plugin to keep the core navigation-only.
 **Why.** With the ranking of D-105, the principle no longer requires every feature to be
 navigation, only that none gets in its way. Moving the terminal panel or image preview to a
 plugin would also need a plugin API nearly as large as Trail itself.
 **Cost.** The core stays larger than a navigation-only tool would be. D-105's rule is what
 keeps that weight off navigation.
-**Details.** `upcoming_features.md` §2.44; D-906 for the separate rule on bringing branches
-up to date.
+**Details.** `upcoming_features.md` §2.44.
 
 ---
 
@@ -446,8 +444,9 @@ Silicon runners ran short and cancelled builds.
 
 **D-906 Open branches are not brought up to date after every push** — *2026-12-31, the
 maintainer; supersedes the rule in D-902's details*
-**Decision.** After a push to `main`, no other branch is merged up to it. A branch catches up
-only when it is about to land, or when the maintainer asks.
+**Decision.** After a push to `main`, no other branch is merged up to it: not the branches
+open today, and not branches made later. A branch catches up only when it is about to land,
+or when the maintainer asks. Confirmed by the maintainer for future branches on 2027-01-01.
 **Why.** The maintainer's call. Each catch-up cost a merge, conflict resolution and a full
 set of checks on a branch that was not landing yet (the last one, into `feat/plugins` at
 `ba2bbbd`, needed the background `o` reworked for plugin announcements).
