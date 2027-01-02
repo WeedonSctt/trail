@@ -108,9 +108,8 @@ release. Each has its own folder beside the repository.
    | `release/v1.8.0` | GitHub | none |
    | `feat/preview-scroll` | GitHub | one commit, "the path was drawn twice". The same fix shipped on `main` in a different form (`upcoming_features.md` §1, row 8) |
    | `backup/pre-release-tags` | this machine only | the same "path drawn twice" commit; the other 14 are already on `main` |
-5. **Review the agent's decisions** marked *not reviewed* in `decisions.md`.
-6. **When a tool integration earns a place in Trail** (`upcoming_features.md` §2.44, step
-   4). The rest of that discussion was settled on 2026-12-31: `decisions.md` D-104 to D-107.
+5. **Review the agent's decisions** marked *not reviewed* in `decisions.md` (D-205 and
+   D-405 are held back for now, by your choice).
 
 ## 5. Known problems
 

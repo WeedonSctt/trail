@@ -122,6 +122,29 @@ plugin would also need a plugin API nearly as large as Trail itself.
 keeps that weight off navigation.
 **Details.** `upcoming_features.md` §2.44.
 
+**D-108 When a tool integration earns a place in Trail** — *2027-01-01, the maintainer and
+the agent*
+**Decision.** An integration is a Trail feature built on an outside program the user
+installs (git, today, for `gi`'s history). It earns its place only if it passes all four:
+1. **It serves one of Trail's three capabilities**: navigating, inspecting or acting on the
+   filesystem. This is the maintainer's criterion, and the first test.
+2. **It uses what Trail knows, in a way `!tool` cannot**: the current folder, the entry
+   pointed at, the marks, the list. `gi` shows the history of the entry pointed at, in the
+   status bar. A feature that would only run the tool on the selected file and show its
+   output is already `!tool`, and gets no place.
+3. **It is optional.** Trail works fully without the tool installed; its absence costs no
+   error at startup and no delay.
+4. **It obeys D-105's rule.** The tool never makes anything ranked above the feature slower
+   or harder: it runs in the background, and moving never waits for it.
+**Why.** The first test alone lets almost anything in: nearly every command-line tool helps
+*acting* on files (a video converter, an image resizer). Tests 2 to 4 are what git already
+meets, and what separates an integration from running a command.
+**Not integrations.** A feature built on a library compiled into Trail needs nothing
+installed, so it is ordinary code, judged by D-105 alone. `/@` is one: it ranks with
+`nucleo` and walks with `ignore`, both dependencies, and never runs fzf (D-205). Git marks
+are another: they come from `gix`, built in, not from the git program.
+**Details.** `upcoming_features.md` §2.44, step 4.
+
 ---
 
 ## 2. Navigation and listing

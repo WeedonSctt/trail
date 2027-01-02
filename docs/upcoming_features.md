@@ -133,7 +133,7 @@ test itself).
 | 55 | Trail flashes on every `o` | the shell's screen shows for an instant while the system opens the file or folder | **shipped in v1.19.8** — confirmed by the maintainer; the handler runs in the background; `decisions.md` D-605; §2.41 |
 | 56 | A folder's date, in the details column and the `modified` sort, is not its newest file's | a folder can look old while a file inside it was just edited | **kept as designed** — it is the folder's own date, as Explorer and `ls` show it; decided by the maintainer 2026-12-31, explained in the user guide; `decisions.md` D-401; §2.42 |
 | 57 | `gi` shows a different commit than `git log` | for a file changed on a merged branch, `gi` names the merge | **shipped in v1.19.8** — `gi` names the commit `git log -1 -- <path>` names; `decisions.md` D-101, D-502; §2.43 |
-| 58 | Git integration: what it is and where it stops | the idea behind `gi` (git usable from inside Trail) grew feature by feature and was never written down | **settled 2026-12-31** — with item 59; git is the reference only in git features (D-101); when a tool earns a place in the core is still open; §2.44 |
+| 58 | Git integration: what it is and where it stops | the idea behind `gi` (git usable from inside Trail) grew feature by feature and was never written down | **settled 2026-12-31** — with item 59; git is the reference only in git features (D-101); when a tool earns a place: D-108; §2.44 |
 | 59 | Separate Trail's navigation from its other features | not every feature is about navigation; some may have to leave the core and become plugins, to keep navigation the primary principle | **settled 2026-12-31** — navigation defined, features ranked, nothing moves to plugins; `decisions.md` D-104 to D-107; §2.44 |
 
 ---
@@ -2083,6 +2083,8 @@ Raised by the maintainer on 2026-12-31. Their words, condensed:
   it. Some today do not strictly: the terminal panel, `gi`, file and image preview.
 - Tool integrations started as an idea of using **fzf** and **git** inside Trail when they
   are installed. fzf became `/@` (through a dependency in Trail's code); git became `gi`.
+  (Checked 2027-01-01: `/@` never runs fzf; it uses the `nucleo` and `ignore` libraries, so
+  it is not an integration.)
   The git idea was a direct integration so git could be used inside Trail, and it spread
   gradually into several features. Integrations need not stop at fzf and git, but the
   primary task limits them.
@@ -2112,7 +2114,10 @@ The agreed order:
    "every other feature exists to support navigation", which a workspace cannot honour.
 3. **Nothing moves to plugins** (D-107): the rule asks features not to get in the way, not
    to be navigation. Effort goes to navigation before new features (D-106).
-4. **Integrations:** still open. D-105's ranking is the test any new one will face.
+4. **Integrations** (settled 2027-01-01, D-108): an integration earns its place when it
+   serves navigating, inspecting or acting (the maintainer's criterion), uses what Trail
+   knows in a way `!tool` cannot, is optional, and obeys D-105's rule. Features built on
+   libraries compiled into Trail (`/@`, git marks) are not integrations.
 
 ## 3. Sequencing
 
